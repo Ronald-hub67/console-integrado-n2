@@ -1,0 +1,35 @@
+# Ambiente e segredos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+id_rsa*
+id_ed25519*
+
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+db.sqlite3
+db.sqlite3-journal
+*.log
+
+# VirtualBox e imagens de disco
+*.vdi
+*.vmdk
+*.vhd
+*.ova
+*.ovf
+*.iso
+
+# Sistema e IDEs
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
