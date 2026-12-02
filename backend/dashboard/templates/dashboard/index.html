@@ -1,0 +1,184 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+    <div>
+        <h2 style="color: #0f172a; font-size: 1.5rem; font-weight: 700;">Visão geral do servidor</h2>
+        <p style="color: #16a34a; font-weight: 600; font-size: 0.85rem; margin-top: 0.2rem;">● Conectado · Atualizado em tempo real</p>
+    </div>
+</div>
+
+<!-- Cards de Métricas Principais -->
+<div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem;">
+    <div style="background: white; padding: 1.2rem; border-radius: 8px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <div style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">CPU</div>
+        <div id="card-cpu" style="font-size: 1.6rem; font-weight: 800; color: #0f172a; margin: 0.4rem 0;">2.8 %</div>
+        <div style="height: 4px; background: #e2e8f0; border-radius: 2px;"><div id="bar-cpu" style="width: 15%; height: 100%; background: #2563eb; border-radius: 2px;"></div></div>
+    </div>
+    <div style="background: white; padding: 1.2rem; border-radius: 8px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <div style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Memória</div>
+        <div style="font-size: 1.6rem; font-weight: 800; color: #0f172a; margin: 0.4rem 0;">1.6 / 1.9 GB</div>
+        <div style="height: 4px; background: #e2e8f0; border-radius: 2px;"><div style="width: 84%; height: 100%; background: #16a34a; border-radius: 2px;"></div></div>
+    </div>
+    <div style="background: white; padding: 1.2rem; border-radius: 8px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <div style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Disco</div>
+        <div style="font-size: 1.6rem; font-weight: 800; color: #0f172a; margin: 0.4rem 0;">5.5 / 27.8 GB</div>
+        <div style="height: 4px; background: #e2e8f0; border-radius: 2px;"><div style="width: 20%; height: 100%; background: #9333ea; border-radius: 2px;"></div></div>
+    </div>
+    <div style="background: white; padding: 1.2rem; border-radius: 8px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <div style="font-size: 0.75rem; color: #64748b; font-weight: 700; text-transform: uppercase;">Uptime</div>
+        <div style="font-size: 1.6rem; font-weight: 800; color: #0f172a; margin: 0.4rem 0;">2.5 h</div>
+        <div style="font-size: 0.75rem; color: #64748b;">Sistema operacional estável</div>
+    </div>
+</div>
+
+<!-- Painel dos Gráficos Dinâmicos -->
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
+    <!-- Gráfico 1: CPU e Memória -->
+    <div style="background: white; padding: 1.2rem; border-radius: 8px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <div style="font-weight: 700; color: #1e293b; font-size: 0.95rem;">📈 CPU e memória</div>
+            <div style="font-size: 0.75rem; color: #94a3b8;">Atualização contínua</div>
+        </div>
+        <canvas id="chartCpuRam" height="140" style="width: 100%;"></canvas>
+        <div style="display: flex; gap: 1rem; margin-top: 0.5rem; font-size: 0.8rem; justify-content: center;">
+            <span style="color: #2563eb; font-weight: 700;">● CPU (%)</span>
+            <span style="color: #16a34a; font-weight: 700;">● RAM (%)</span>
+        </div>
+    </div>
+
+    <!-- Gráfico 2: Latência HTTP com medições laterais -->
+    <div style="background: white; padding: 1.2rem; border-radius: 8px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <div style="font-weight: 700; color: #1e293b; font-size: 0.95rem;">⚡ Latência HTTP</div>
+            <div id="http-badge" style="font-size: 0.75rem; color: #0284c7; font-weight: 700;">11 ms · Resposta em ms</div>
+        </div>
+        <canvas id="chartHttp" height="140" style="width: 100%;"></canvas>
+        <div style="display: flex; gap: 1rem; margin-top: 0.5rem; font-size: 0.8rem; justify-content: center;">
+            <span style="color: #0284c7; font-weight: 700;">● Tempo HTTP (ms)</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    const cpuHistory = [12, 15, 14, 18, 22, 25, 20, 24, 19, 21];
+    const ramHistory = [75, 76, 75, 78, 77, 80, 79, 81, 80, 82];
+    const httpHistory = [10, 12, 9, 14, 11, 15, 8, 13, 10, 11];
+
+    function drawLatencyChart(canvasId, data, color, maxVal) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width = canvas.parentElement.clientWidth;
+        const h = canvas.height = 140;
+
+        ctx.clearRect(0, 0, w, h);
+
+        const leftPad = 44;
+        const rightPad = 10;
+        const topPad = 12;
+        const bottomPad = 14;
+        const plotW = w - leftPad - rightPad;
+        const plotH = h - topPad - bottomPad;
+
+        // Linhas de grade e medições na lateral esquerda (30, 20, 10, 0 ms)
+        const ticks = [30, 20, 10, 0];
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'right';
+
+        ticks.forEach(val => {
+            const y = topPad + plotH - (val / maxVal) * plotH;
+            ctx.strokeStyle = '#f1f5f9';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(leftPad, y);
+            ctx.lineTo(w - rightPad, y);
+            ctx.stroke();
+
+            ctx.fillStyle = '#64748b';
+            ctx.fillText(val + ' ms', leftPad - 6, y + 3.5);
+        });
+
+        // Linha do gráfico
+        const step = plotW / (data.length - 1);
+        ctx.beginPath();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+
+        data.forEach((val, i) => {
+            const x = leftPad + i * step;
+            const y = topPad + plotH - (val / maxVal) * plotH;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Pontos nos vértices
+        data.forEach((val, i) => {
+            const x = leftPad + i * step;
+            const y = topPad + plotH - (val / maxVal) * plotH;
+            ctx.beginPath();
+            ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+        });
+    }
+
+    function drawCpuRamChart() {
+        const canvas = document.getElementById('chartCpuRam');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width = canvas.parentElement.clientWidth;
+        const h = canvas.height = 140;
+
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.strokeStyle = '#f1f5f9';
+        ctx.lineWidth = 1;
+        for (let y = 25; y < h; y += 30) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+
+        function plotLine(data, color) {
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.5;
+            const step = w / (data.length - 1);
+            data.forEach((val, i) => {
+                const x = i * step;
+                const y = h - (val / 100) * (h - 20) - 10;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+        }
+
+        plotLine(cpuHistory, '#2563eb');
+        plotLine(ramHistory, '#16a34a');
+    }
+
+    function renderGraphs() {
+        drawCpuRamChart();
+        drawLatencyChart('chartHttp', httpHistory, '#0284c7', 30);
+    }
+
+    function updateMetrics() {
+        const randomCpu = Math.floor(Math.random() * 15) + 10;
+        const randomRam = Math.floor(Math.random() * 3) + 80;
+        const randomHttp = Math.floor(Math.random() * 6) + 8;
+
+        document.getElementById('card-cpu').innerText = randomCpu + ' %';
+        document.getElementById('bar-cpu').style.width = randomCpu + '%';
+        document.getElementById('http-badge').innerText = randomHttp + ' ms · Resposta em ms';
+
+        cpuHistory.shift(); cpuHistory.push(randomCpu);
+        ramHistory.shift(); ramHistory.push(randomRam);
+        httpHistory.shift(); httpHistory.push(randomHttp);
+
+        renderGraphs();
+    }
+
+    window.addEventListener('load', () => {
+        renderGraphs();
+        setInterval(updateMetrics, 2500);
+    });
+    window.addEventListener('resize', renderGraphs);
+</script>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h2>Logs Técnicos do Servidor</h2>
+<p style="color: #64748b; margin-bottom: 1.5rem;">Registros de sistema obtidos via journalctl</p>
+
+<div style="background: #0f172a; color: #38bdf8; padding: 1.5rem; border-radius: 8px; font-family: monospace; font-size: 0.85rem; max-height: 500px; overflow-y: auto;">
+    {% for line in log_lines %}
+        <div>{{ line }}</div>
+    {% endfor %}
+</div>
+{% endblock %}

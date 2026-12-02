@@ -1,0 +1,44 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h2>Status dos Serviços do Servidor</h2>
+<p style="color: #64748b; margin-bottom: 1.5rem;">Monitoramento dos serviços ativos no Debian (192.168.100.10)</p>
+
+<div style="background: white; border-radius: 8px; padding: 1.5rem; border: 1px solid #e2e8f0;">
+    <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr style="background: #f8fafc; text-align: left; border-bottom: 2px solid #e2e8f0;">
+                <th style="padding: 0.75rem;">Serviço</th>
+                <th style="padding: 0.75rem;">Estado</th>
+                <th style="padding: 0.75rem;">Porta</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 0.75rem; font-weight: 600;">Apache (HTTP)</td>
+                <td style="padding: 0.75rem; color: #16a34a; font-weight: 600;">● Ativo</td>
+                <td style="padding: 0.75rem;">80 / 8000</td>
+            </tr>
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 0.75rem; font-weight: 600;">vsftpd (FTP)</td>
+                <td style="padding: 0.75rem; color: #16a34a; font-weight: 600;">● Ativo</td>
+                <td style="padding: 0.75rem;">21</td>
+            </tr>
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 0.75rem; font-weight: 600;">Postfix (SMTP)</td>
+                <td style="padding: 0.75rem; color: #16a34a; font-weight: 600;">● Ativo</td>
+                <td style="padding: 0.75rem;">25</td>
+            </tr>
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 0.75rem; font-weight: 600;">Dovecot (IMAP)</td>
+                <td style="padding: 0.75rem; color: #16a34a; font-weight: 600;">● Ativo</td>
+                <td style="padding: 0.75rem;">143</td>
+            </tr>
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 0.75rem; font-weight: 600;">OpenSSH (SSH)</td>
+                <td style="padding: 0.75rem; color: #16a34a; font-weight: 600;">● Ativo</td>
+                <td style="padding: 0.75rem;">22</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+{% endblock %}

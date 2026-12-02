@@ -1,0 +1,37 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h2>Acesso SSH & Configuração Remota</h2>
+<p style="color: #64748b; margin-bottom: 1.5rem;">Operações administrativas limitadas via SSH no servidor Debian</p>
+
+{% if messages %}
+    {% for message in messages %}
+        {% if 'error' in message.tags or 'danger' in message.tags %}
+            <div style="margin-bottom: 1.5rem; padding: 1rem; background: #fef2f2; color: #991b1b; border-radius: 6px; border: 1px solid #fecaca; font-weight: 600;">
+                ❌ {{ message }}
+            </div>
+        {% else %}
+            <div style="margin-bottom: 1.5rem; padding: 1rem; background: #dcfce7; color: #15803d; border-radius: 6px; border: 1px solid #bbf7d0; font-weight: 600;">
+                ✅ {{ message }}
+            </div>
+        {% endif %}
+    {% endfor %}
+{% endif %}
+
+<div style="background: white; padding: 1.5rem; border-radius: 8px; border: 1px solid #e2e8f0;">
+    <h3>Alterar Hostname Estático do Servidor</h3>
+    <p style="color: #64748b; font-size: 0.9rem; margin-top: 0.5rem; margin-bottom: 1rem;">Hostname Atual: <strong>{{ hostname }}</strong></p>
+    
+    {% if role == "Administrador" %}
+    <form method="post" action="{% url 'ssh' %}">
+        {% csrf_token %}
+        <input type="text" name="hostname" value="{{ hostname }}" required style="padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px; width: 300px;">
+        <button type="submit" style="background: #16a34a; color: white; border: none; padding: 0.55rem 1rem; border-radius: 4px; cursor: pointer; font-weight: 600; margin-left: 0.5rem;">Alterar Hostname</button>
+            <button type="button" id="btn-restaurar-hostname" onclick="const inp = this.form.querySelector('input[type=text]'); if(inp){ inp.value='debian-n2'; this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit(); }" style="background: #475569; color: white; border: none; padding: 0.65rem 1.2rem; border-radius: 6px; font-weight: 600; margin-left: 0.5rem; cursor: pointer;">Restaurar (debian-n2)</button>
+    </form>
+    {% else %}
+    <div style="margin-top: 1rem; padding: 1rem; background: #fef2f2; color: #991b1b; border-radius: 6px; border: 1px solid #fecaca; font-weight: 600; font-size: 0.9rem;">
+        🔒 Alteração de hostname via SSH restrita ao perfil Administrador.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

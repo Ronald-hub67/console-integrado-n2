@@ -1,0 +1,63 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h2>Gestão de Arquivos (FTP & Publicação Web)</h2>
+<p style="color: #16a34a; font-weight: 600; margin-bottom: 1.5rem;">● Diretório Servidor: /srv/portal/arquivos</p>
+
+{% if messages %}
+    {% for message in messages %}
+        {% if 'error' in message.tags %}
+            <div style="margin-bottom: 1.5rem; padding: 1rem; background: #fef2f2; color: #991b1b; border-radius: 6px; border: 1px solid #fecaca; font-weight: 600;">
+                ❌ {{ message }}
+            </div>
+        {% else %}
+            <div style="margin-bottom: 1.5rem; padding: 1rem; background: #dcfce7; color: #15803d; border-radius: 6px; border: 1px solid #bbf7d0; font-weight: 600;">
+                ✅ {{ message }}
+            </div>
+        {% endif %}
+    {% endfor %}
+{% endif %}
+
+<div style="background: white; padding: 1.5rem; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 2rem;">
+    <h3>Enviar novo arquivo via FTP</h3>
+    {% if role != "Leitor" %}
+    <form method="post" enctype="multipart/form-data" action="/arquivos/" style="margin-top: 1rem;">
+        {% csrf_token %}
+        <input type="file" name="arquivo" required style="margin-bottom: 1rem; display: block;">
+        <button type="submit" style="background: #16a34a; color: white; border: none; padding: 0.6rem 1.2rem; border-radius: 4px; cursor: pointer; font-weight: 600;">Enviar Arquivo</button>
+    </form>
+    {% else %}
+    <div style="margin-top: 1rem; padding: 0.75rem; background: #fef2f2; color: #991b1b; border-radius: 6px; border: 1px solid #fecaca; font-weight: 600; font-size: 0.9rem;">
+        🔒 Upload de arquivos desativado para o perfil Leitor.
+    </div>
+    {% endif %}
+</div>
+
+<div style="background: white; padding: 1.5rem; border-radius: 8px; border: 1px solid #e2e8f0;">
+    <h3>Arquivos no Servidor</h3>
+    <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
+        <thead>
+            <tr style="background: #f8fafc; text-align: left; border-bottom: 2px solid #e2e8f0;">
+                <th style="padding: 0.75rem;">Nome do Arquivo</th>
+                <th style="padding: 0.75rem;">Tamanho</th>
+                <th style="padding: 0.75rem;">Ações</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for arq in arquivos %}
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 0.75rem; font-weight: 600;">{{ arq.nome }}</td>
+                <td style="padding: 0.75rem; color: #64748b;">{{ arq.tamanho }}</td>
+                <td style="padding: 0.75rem;">
+                    <a href="/arquivos/download/{{ arq.nome }}/" style="color: #16a34a; font-weight: 600; text-decoration: none; margin-right: 1rem;">📥 Download</a>
+                    <a href="{{ arq.http_url }}" target="_blank" style="color: #2563eb; font-weight: 600; text-decoration: none;">🌐 Ver no Apache (HTTP)</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="3" style="padding: 1rem; color: #64748b;">Nenhum arquivo encontrado no diretório.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

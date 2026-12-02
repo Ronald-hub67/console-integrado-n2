@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Console Integrado IFCE</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+        body { background: #f1f5f9; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 1rem; }
+        .login-card { background: white; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 100%; max-width: 420px; overflow: hidden; border: 1px solid #e2e8f0; }
+        .login-header { background: #15803d; color: white; padding: 1.5rem; text-align: center; display: flex; align-items: center; justify-content: center; gap: 1rem; }
+        .if-logo { background: #dc2626; color: white; font-weight: bold; padding: 6px 10px; border-radius: 4px; font-size: 1.1rem; }
+        .if-title { font-size: 0.9rem; font-weight: 700; text-align: left; text-transform: uppercase; line-height: 1.2; }
+        .login-body { padding: 1.5rem; }
+        .form-group { margin-bottom: 1rem; }
+        label { display: block; font-size: 0.85rem; font-weight: 600; color: #475569; margin-bottom: 0.4rem; }
+        input { width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; }
+        button { width: 100%; padding: 0.75rem; background: #16a34a; color: white; border: none; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 1rem; margin-top: 0.5rem; }
+        button:hover { background: #15803d; }
+        .profiles-box { margin-top: 1.5rem; padding: 1rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 0.8rem; color: #334155; }
+        .profiles-box h4 { margin-bottom: 0.5rem; color: #0f172a; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.3rem; }
+        .profile-item { margin-bottom: 0.4rem; }
+        .alert-error { padding: 0.75rem; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 6px; margin-bottom: 1rem; font-size: 0.85rem; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <div class="login-header">
+            <div class="if-logo">IF</div>
+            <div class="if-title">INSTITUTO FEDERAL<br>CEARÁ - REDES II</div>
+        </div>
+        <div class="login-body">
+            <h3 style="margin-bottom: 1rem; color: #0f172a; text-align: center;">Acesso ao Console N2</h3>
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert-error">❌ {{ message }}</div>
+                {% endfor %}
+            {% endif %}
+            <form method="post" action="{% url 'login' %}">
+                {% csrf_token %}
+                <div class="form-group">
+                    <label>Usuário:</label>
+                    <input type="text" name="username" placeholder="Digite seu usuário" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label>Senha:</label>
+                    <input type="password" name="password" placeholder="Digite sua senha" required>
+                </div>
+                <button type="submit">Entrar no Sistema</button>
+            </form>
+            <div class="profiles-box">
+                <h4>Perfis de Acesso (RBAC N2):</h4>
+                <div class="profile-item"><strong>🔑 admin_n2:</strong> Acesso total (Arquivos, E-mail, SSH/Hostname).</div>
+                <div class="profile-item"><strong>⚙️ operador_n2:</strong> Operações de arquivos e e-mail.</div>
+                <div class="profile-item"><strong>👁️ leitor_n2:</strong> Consulta estrita (somente leitura).</div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

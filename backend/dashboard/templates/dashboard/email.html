@@ -1,0 +1,75 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h2>Gestão de E-mail (SMTP/IMAP)</h2>
+<p style="color: #16a34a; font-weight: 600; margin-bottom: 1.5rem;">● Servidor Postfix (25) & Dovecot (143)</p>
+
+{% if messages %}
+    {% for message in messages %}
+        {% if 'error' in message.tags or 'danger' in message.tags %}
+            <div style="margin-bottom: 1.5rem; padding: 1rem; background: #fef2f2; color: #991b1b; border-radius: 6px; border: 1px solid #fecaca; font-weight: 600;">
+                ❌ {{ message }}
+            </div>
+        {% else %}
+            <div style="margin-bottom: 1.5rem; padding: 1rem; background: #dcfce7; color: #15803d; border-radius: 6px; border: 1px solid #bbf7d0; font-weight: 600;">
+                ✅ {{ message }}
+            </div>
+        {% endif %}
+    {% endfor %}
+{% endif %}
+
+<!-- Formulario de Envio -->
+<div style="background: white; padding: 1.5rem; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 2rem;">
+    <h3>Enviar Novo E-mail (SMTP)</h3>
+    {% if role != "Leitor" %}
+    <form method="post" action="{% url 'email' %}" style="margin-top: 1rem;">
+        {% csrf_token %}
+        <div style="margin-bottom: 1rem;">
+            <label style="display: block; font-weight: 600; margin-bottom: 0.5rem;">Para:</label>
+            <input type="text" name="para" placeholder="ronald@localhost" required style="width: 100%; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label style="display: block; font-weight: 600; margin-bottom: 0.5rem;">Assunto:</label>
+            <input type="text" name="assunto" placeholder="Assunto da mensagem" required style="width: 100%; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+        </div>
+        <div style="margin-bottom: 1rem;">
+            <label style="display: block; font-weight: 600; margin-bottom: 0.5rem;">Mensagem:</label>
+            <textarea name="mensagem" rows="4" placeholder="Escreva o conteúdo do e-mail..." required style="width: 100%; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px;"></textarea>
+        </div>
+        <button type="submit" style="background: #16a34a; color: white; border: none; padding: 0.6rem 1.2rem; border-radius: 4px; cursor: pointer; font-weight: 600;">Enviar Mensagem</button>
+    </form>
+    {% else %}
+    <div style="margin-top: 1rem; padding: 1rem; background: #fef2f2; color: #991b1b; border-radius: 6px; border: 1px solid #fecaca; font-weight: 600; font-size: 0.9rem;">
+        🔒 Envio de e-mail desativado para o perfil Leitor (Somente leitura).
+    </div>
+    {% endif %}
+</div>
+
+<!-- Tabela de Histórico Limpa (Somente Consulta) -->
+<div style="background: white; padding: 1.5rem; border-radius: 8px; border: 1px solid #e2e8f0;">
+    <h3>📬 Histórico de Mensagens (Caixa de Entrada IMAP)</h3>
+    <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
+        <thead>
+            <tr style="background: #f8fafc; text-align: left; border-bottom: 2px solid #e2e8f0;">
+                <th style="padding: 0.75rem;">De</th>
+                <th style="padding: 0.75rem;">Para</th>
+                <th style="padding: 0.75rem;">Assunto</th>
+                <th style="padding: 0.75rem;">Data / Hora</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for mail in emails %}
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 0.75rem; font-weight: 600;">{{ mail.de }}</td>
+                <td style="padding: 0.75rem; color: #475569;">{{ mail.para }}</td>
+                <td style="padding: 0.75rem;">{{ mail.assunto }}</td>
+                <td style="padding: 0.75rem; color: #64748b; font-size: 0.85rem;">{{ mail.data }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4" style="padding: 1rem; color: #64748b;">Nenhuma mensagem encontrada na caixa postal local do servidor.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
