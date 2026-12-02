@@ -1,0 +1,135 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h2>Orquestrador de Máquinas Virtuais Remotas (VDI)</h2>
+<p style="color: #64748b; margin-bottom: 1.25rem;">Provisionamento sob demanda no hipervisor VirtualBox do host físico via canal autenticado Host-Only (<code>192.168.56.1:8765</code>).</p>
+
+{% if agent_online and inventory %}
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
+    <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.75rem; color:#64748b; font-weight:700;">STATUS DO AGENTE HOST</div>
+        <div style="font-size:1.3rem; font-weight:700; color:#16a34a; margin-top:0.25rem;">● Conectado</div>
+        <div style="font-size:0.76rem; color:#475569;">VirtualBox {{ inventory.virtualbox_version }}</div>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.75rem; color:#64748b; font-weight:700;">RAM LIVRE NO HOST FÍSICO</div>
+        <div style="font-size:1.3rem; font-weight:700; color:#0f172a; margin-top:0.25rem;">{{ inventory.host.ram_available_mb }} MB</div>
+        <div style="font-size:0.76rem; color:#475569;">Total: {{ inventory.host.ram_total_mb }} MB ({{ inventory.host.ram_used_percent }}% uso)</div>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.75rem; color:#64748b; font-weight:700;">CPU &amp; DISCO HOST</div>
+        <div style="font-size:1.3rem; font-weight:700; color:#0f172a; margin-top:0.25rem;">{{ inventory.host.cpu_percent }} % CPU</div>
+        <div style="font-size:0.76rem; color:#475569;">Livre: {{ inventory.host.disk_free_gb }} GB</div>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+        <div style="font-size:0.75rem; color:#64748b; font-weight:700;">IMAGEM-BASE VDI</div>
+        <div style="font-size:1.2rem; font-weight:700; color:#15803d; margin-top:0.25rem;">{{ inventory.base_vm }}</div>
+        <div style="font-size:0.76rem; color:#475569;">Próxima porta RDP: {{ next_rdp_port }}</div>
+    </div>
+</div>
+{% else %}
+<div class="alert alert-error">
+    Agente VDI offline ou inacessível: {{ agent_error }}
+</div>
+{% endif %}
+
+<div class="card">
+    <h3 style="margin-bottom:0.8rem;">Provisionar Nova Instância VDI (Clone Headless + VRDE/RDP)</h3>
+    <form method="post" style="display:grid; grid-template-columns: 1fr 1fr 1.3fr 180px; gap:0.65rem; align-items:end;">
+        {% csrf_token %}
+        <input type="hidden" name="op" value="provision">
+        <div>
+            <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Identificador (prefixo LAB-)</label>
+            <input type="text" name="suffix" placeholder="ex: ALUNO-01" required style="width:100%;">
+        </div>
+        <div>
+            <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Proprietário</label>
+            <input type="text" name="owner" value="{{ username }}" required style="width:100%;">
+        </div>
+        <div>
+            <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Perfil de Hardware</label>
+            <select name="profile" style="width:100%;">
+                <option value="perfil-leve">perfil-leve (1 vCPU / 1 GiB RAM)</option>
+                <option value="perfil-padrao">perfil-padrao (2 vCPUs / 1.5 GiB RAM)</option>
+            </select>
+        </div>
+        <div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">🚀 Criar &amp; Iniciar VDI</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h3 style="margin-bottom:0.8rem;">Instâncias VDI Provisionadas</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Instância</th>
+                <th>Proprietário</th>
+                <th>Perfil</th>
+                <th>Acesso RDP (VRDE)</th>
+                <th>Estado</th>
+                <th>Ações</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for vm in instances %}
+            <tr>
+                <td style="font-weight:700;">{{ vm.instance_name }}</td>
+                <td>{{ vm.owner }}</td>
+                <td><span class="pill pill-info">{{ vm.profile }}</span></td>
+                <td><code>192.168.56.1:{{ vm.rdp_port }}</code></td>
+                <td>
+                    {% if vm.status == 'RUNNING' %}
+                        <span class="pill pill-ok">● RUNNING</span>
+                    {% else %}
+                        <span class="pill pill-warn">● {{ vm.status }}</span>
+                    {% endif %}
+                </td>
+                <td style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                    <form method="post" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="op" value="stop">
+                        <input type="hidden" name="instance_name" value="{{ vm.instance_name }}">
+                        <button type="submit" class="btn btn-warning btn-sm">Desligar (ACPI)</button>
+                    </form>
+                    <form method="post" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="op" value="stop">
+                        <input type="hidden" name="instance_name" value="{{ vm.instance_name }}">
+                        <input type="hidden" name="force" value="1">
+                        <button type="submit" class="btn btn-secondary btn-sm">Forçar Off</button>
+                    </form>
+                    <form method="post" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="op" value="delete">
+                        <input type="hidden" name="instance_name" value="{{ vm.instance_name }}">
+                        <button type="submit" class="btn btn-danger btn-sm">Excluir</button>
+                    </form>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" style="color:#64748b;">Nenhuma instância VDI provisionada ainda.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if remote_vms %}
+<div class="card">
+    <h3 style="margin-bottom:0.8rem;">Inventário Completo do Hipervisor Host</h3>
+    <table>
+        <thead><tr><th>Nome no VirtualBox</th><th>UUID</th><th>Proteção</th><th>Estado</th></tr></thead>
+        <tbody>
+            {% for rv in remote_vms %}
+            <tr>
+                <td style="font-weight:600;">{{ rv.name }}</td>
+                <td><code>{{ rv.uuid }}</code></td>
+                <td>{% if rv.protected %}<span class="pill pill-warn">Infraestrutura Protegida</span>{% else %}<span class="pill pill-info">Dinâmica VDI</span>{% endif %}</td>
+                <td>{% if rv.running %}<span class="pill pill-ok">Em Execução</span>{% else %}<span class="pill pill-err">Desligada</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

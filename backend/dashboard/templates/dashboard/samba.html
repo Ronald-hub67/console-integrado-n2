@@ -1,0 +1,98 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h2>Serviço Exclusivo — Compartilhamento de Arquivos Samba / SMB</h2>
+<p style="color: #64748b; margin-bottom: 1.25rem;">Servidor de arquivos autenticado na rede interna (<code>\192.168.100.10</code>) com validação automática via <code>testparm -s</code>.</p>
+
+<div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 1.25rem;">
+    <div class="card">
+        <h3 style="margin-bottom:0.8rem;">Criar ou Atualizar Compartilhamento SMB</h3>
+        <form method="post" style="display:grid; grid-template-columns: 1fr 1.3fr 1fr; gap:0.6rem; align-items:end;">
+            {% csrf_token %}
+            <input type="hidden" name="op" value="save_share">
+            <div>
+                <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Nome do Share</label>
+                <input type="text" name="name" placeholder="ex: projetos" required style="width:100%;">
+            </div>
+            <div>
+                <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Descrição</label>
+                <input type="text" name="comment" placeholder="Pasta da equipe" required style="width:100%;">
+            </div>
+            <div>
+                <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Usuários Autorizados</label>
+                <input type="text" name="valid_users" value="ronald" required style="width:100%;">
+            </div>
+            <div style="grid-column: span 2;">
+                <label style="font-size:0.82rem;"><input type="checkbox" name="read_only"> Somente leitura (Read-Only)</label>
+            </div>
+            <div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Publicar Share</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-bottom:0.8rem;">Credencial de Usuário SMB</h3>
+        <form method="post" style="display:flex; gap:0.5rem; align-items:end;">
+            {% csrf_token %}
+            <input type="hidden" name="op" value="save_smb_user">
+            <div style="flex:1;">
+                <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Usuário Linux</label>
+                <input type="text" name="smb_username" value="ronald" required style="width:100%;">
+            </div>
+            <div style="flex:1;">
+                <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Senha SMB</label>
+                <input type="password" name="smb_password" placeholder="••••" required style="width:100%;">
+            </div>
+            <button type="submit" class="btn btn-secondary">Definir</button>
+        </form>
+        <div style="margin-top:0.7rem; font-size:0.8rem; color:#475569;">
+            Usuários habilitados no Samba:
+            {% for u in smb_users %}<span class="pill pill-ok">{{ u.username }}</span> {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-bottom:0.8rem;">Compartilhamentos Publicados</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Compartilhamento</th>
+                <th>Caminho Local</th>
+                <th>Permissão</th>
+                <th>Usuários Válidos</th>
+                <th>Acesso Cliente</th>
+                <th>Ação</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for sh in shares %}
+            <tr>
+                <td style="font-weight:600;">[{{ sh.name }}]</td>
+                <td><code>{{ sh.path }}</code></td>
+                <td>{% if sh.read_only %}<span class="pill pill-warn">Somente Leitura</span>{% else %}<span class="pill pill-ok">Leitura / Escrita</span>{% endif %}</td>
+                <td>{{ sh.valid_users }}</td>
+                <td><code>smb://192.168.100.10/{{ sh.name }}</code></td>
+                <td>
+                    {% if sh.name != 'departamentos' %}
+                    <form method="post" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="op" value="delete_share">
+                        <input type="hidden" name="share_id" value="{{ sh.id }}">
+                        <button type="submit" class="btn btn-danger btn-sm">Remover</button>
+                    </form>
+                    {% else %}
+                    <span style="font-size:0.78rem; color:#64748b;">Base protegido</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h3 style="margin-bottom:0.5rem;">Sessões Ativas (<code>smbstatus -b</code>)</h3>
+    <pre style="background:#0f172a; color:#e2e8f0; padding:0.85rem; border-radius:6px; font-size:0.8rem; overflow-x:auto;">{{ smb_status }}</pre>
+</div>
+{% endblock %}

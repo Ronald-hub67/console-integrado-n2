@@ -1,57 +1,594 @@
+import ipaddress
+import json
 import os
-import psutil
-import time
+import re
 import subprocess
+import time
 import urllib.request
+from datetime import datetime
+
+import psutil
+import requests
+from django.conf import settings
+
+from .models import AuditLog, DnsRecord, DhcpReservation, SambaShare, VdiInstance
+
+
+def get_client_ip(request):
+    if not request:
+        return "127.0.0.1"
+    xff = request.META.get("HTTP_X_FORWARDED_FOR")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR", "127.0.0.1")
+
+
+def get_role_label(user):
+    if not user or not user.is_authenticated:
+        return "Anonimo"
+    groups = list(user.groups.values_list("name", flat=True))
+    if "Administrador" in groups or user.is_superuser or user.username == "admin_n2":
+        return "Administrador"
+    if "Operador" in groups or user.username == "operador_n2":
+        return "Operador"
+    return "Leitor"
+
+
+def log_audit(request, module: str, action: str, target: str = "", status: str = "SUCESSO", details: str = "", username_override: str = ""):
+    user = getattr(request, "user", None) if request else None
+    uname = username_override or (user.username if (user and user.is_authenticated) else "anonimo")
+    role = get_role_label(user) if not username_override else "Autenticacao"
+    ip = get_client_ip(request)
+    AuditLog.objects.create(
+        username=uname,
+        role=role,
+        source_ip=ip,
+        module=module,
+        action=action,
+        target=target[:160],
+        status=status,
+        details=details[:2000],
+    )
+
 
 def get_system_metrics():
-    cpu = psutil.cpu_percent(interval=None)
+    cpu = psutil.cpu_percent(interval=0.1)
     mem = psutil.virtual_memory()
-    disk_path = '/srv/portal/arquivos' if os.path.exists('/srv/portal/arquivos') else '/'
+    disk_path = "/srv/portal/arquivos" if os.path.exists("/srv/portal/arquivos") else "/"
     disk = psutil.disk_usage(disk_path)
     boot = psutil.boot_time()
     uptime_h = round((time.time() - boot) / 3600, 1)
     return {
-        'cpu': cpu,
-        'ram_used': round(mem.used / (1024**3), 1),
-        'ram_total': round(mem.total / (1024**3), 1),
-        'ram_percent': mem.percent,
-        'disk_used': round(disk.used / (1024**3), 1),
-        'disk_total': round(disk.total / (1024**3), 1),
-        'disk_percent': disk.percent,
-        'uptime_h': uptime_h
+        "cpu": cpu,
+        "ram_used": round(mem.used / (1024**3), 1),
+        "ram_total": round(mem.total / (1024**3), 1),
+        "ram_percent": mem.percent,
+        "disk_used": round(disk.used / (1024**3), 1),
+        "disk_total": round(disk.total / (1024**3), 1),
+        "disk_percent": disk.percent,
+        "uptime_h": uptime_h,
     }
+
+
+MANAGED_SERVICES = [
+    {"id": "apache2", "name": "Apache (HTTP)", "port": "80 / 8000", "service_name": "apache2", "category": "Parte 1"},
+    {"id": "vsftpd", "name": "vsftpd (FTP)", "port": "21", "service_name": "vsftpd", "category": "Parte 1"},
+    {"id": "postfix", "name": "Postfix (SMTP)", "port": "25", "service_name": "postfix", "category": "Parte 1"},
+    {"id": "dovecot", "name": "Dovecot (IMAP)", "port": "143", "service_name": "dovecot", "category": "Parte 1"},
+    {"id": "ssh", "name": "OpenSSH (SSH)", "port": "22", "service_name": "ssh", "category": "Parte 1"},
+    {"id": "bind9", "name": "BIND 9 (DNS Interno)", "port": "53", "service_name": "bind9", "category": "Parte 2"},
+    {"id": "kea-dhcp4-server", "name": "Kea DHCPv4 (Rede Interna)", "port": "67/UDP", "service_name": "kea-dhcp4-server", "category": "Parte 2"},
+    {"id": "smbd", "name": "Samba / SMB (Arquivos)", "port": "445", "service_name": "smbd", "category": "Exclusivo (Opcao 9)"},
+]
+
 
 def check_service_status(name):
     try:
-        res = subprocess.run(['systemctl', 'is-active', name], capture_output=True, text=True, timeout=2)
+        res = subprocess.run(["sudo", "/usr/bin/systemctl", "is-active", name], capture_output=True, text=True, timeout=3)
         st = res.stdout.strip()
-        if st == 'active':
-            return 'Ativo'
-        elif st == 'inactive':
-            return 'Inativo'
-        else:
-            return 'Falha'
+        if st == "active":
+            return "Ativo"
+        if st == "inactive":
+            return "Inativo"
+        return "Falha"
     except Exception:
-        return 'Desconhecido'
+        return "Desconhecido"
+
 
 def get_all_services_status():
-    svcs = [
-        {'id': 'apache2', 'name': 'Apache (HTTP)', 'port': 80, 'service_name': 'apache2'},
-        {'id': 'vsftpd', 'name': 'vsftpd (FTP)', 'port': 21, 'service_name': 'vsftpd'},
-        {'id': 'postfix', 'name': 'Postfix (SMTP)', 'port': 25, 'service_name': 'postfix'},
-        {'id': 'dovecot', 'name': 'Dovecot (IMAP)', 'port': 143, 'service_name': 'dovecot'},
-        {'id': 'ssh', 'name': 'OpenSSH (SSH)', 'port': 22, 'service_name': 'ssh'},
-    ]
-    for s in svcs:
-        s['status'] = check_service_status(s['service_name'])
-    return svcs
+    result = []
+    for svc in MANAGED_SERVICES:
+        item = dict(svc)
+        item["status"] = check_service_status(svc["service_name"])
+        result.append(item)
+    return result
+
+
+def control_system_service(service_id: str, action: str):
+    allowed_ids = {s["id"]: s["service_name"] for s in MANAGED_SERVICES}
+    if service_id not in allowed_ids:
+        return False, "Servico nao autorizado na lista de gerenciamento."
+    if action not in {"start", "stop", "restart", "reload"}:
+        return False, "Acao invalida."
+
+    unit = allowed_ids[service_id]
+    try:
+        res = subprocess.run(
+            ["sudo", "/usr/bin/systemctl", action, unit],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if res.returncode != 0:
+            return False, (res.stderr or res.stdout or "Erro ao executar systemctl").strip()
+        return True, f"Acao '{action}' executada com sucesso em {unit}."
+    except Exception as exc:
+        return False, str(exc)
+
+
+def trigger_ssh_recovery():
+    try:
+        with open("/tmp/console_n2_recover_ssh", "w", encoding="utf-8") as f:
+            f.write(f"recover requested at {datetime.now().isoformat()}\n")
+        time.sleep(1.2)
+        status = check_service_status("ssh")
+        if status == "Ativo":
+            return True, "Gatilho systemd acionado: OpenSSH restaurado e ativo."
+        return False, f"Gatilho acionado, estado atual do OpenSSH: {status}."
+    except Exception as exc:
+        return False, str(exc)
+
 
 def test_http_latency():
     start = time.time()
     try:
-        req = urllib.request.Request('http://127.0.0.1/', headers={'User-Agent': 'N2-Monitor'})
+        req = urllib.request.Request("http://127.0.0.1/", headers={"User-Agent": "N2-Monitor"})
         with urllib.request.urlopen(req, timeout=3) as resp:
-            return {'status_code': resp.status, 'time_ms': int((time.time() - start) * 1000), 'ok': True}
+            return {"status_code": resp.status, "time_ms": int((time.time() - start) * 1000), "ok": True}
     except Exception:
-        return {'status_code': 0, 'time_ms': int((time.time() - start) * 1000), 'ok': False}
+        return {"status_code": 0, "time_ms": int((time.time() - start) * 1000), "ok": False}
+
+
+# ==================== DNS (BIND 9) ====================
+
+DEFAULT_DNS_RECORDS = [
+    ("ns1", "A", "192.168.100.10", False),
+    ("console", "A", "192.168.100.10", True),
+    ("site", "A", "192.168.100.10", False),
+    ("www", "A", "192.168.100.10", False),
+    ("mail", "A", "192.168.100.10", False),
+    ("correio", "A", "192.168.100.10", False),
+]
+
+
+def ensure_default_dns_records():
+    if DnsRecord.objects.count() == 0:
+        for host, rtype, target, ptr in DEFAULT_DNS_RECORDS:
+            DnsRecord.objects.get_or_create(
+                hostname=host,
+                defaults={
+                    "record_type": rtype,
+                    "target_value": target,
+                    "create_ptr": ptr,
+                    "created_by": "sistema",
+                },
+            )
+
+
+def _write_root_file(path: str, content: str):
+    subprocess.run(
+        ["sudo", "/usr/bin/tee", path],
+        input=content,
+        text=True,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+
+
+def apply_bind9_configuration():
+    ensure_default_dns_records()
+    records = list(DnsRecord.objects.all().order_by("hostname"))
+    serial = datetime.now().strftime("%Y%m%d%H")
+
+    forward_lines = [
+        "$TTL    3600",
+        "@       IN      SOA     ns1.empresa.test. admin.empresa.test. (",
+        f"                        {serial}      ; Serial",
+        "                        3600            ; Refresh",
+        "                        900             ; Retry",
+        "                        604800          ; Expire",
+        "                        300 )           ; Negative Cache TTL",
+        "",
+        "@       IN      NS      ns1.empresa.test.",
+        "@       IN      MX 10   mail.empresa.test.",
+        "",
+    ]
+
+    ptr_map = {}
+    for rec in records:
+        if rec.record_type == "CNAME":
+            target = rec.target_value if rec.target_value.endswith(".") else f"{rec.target_value}."
+            forward_lines.append(f"{rec.hostname:<15} IN      CNAME   {target}")
+        else:
+            forward_lines.append(f"{rec.hostname:<15} IN      A       {rec.target_value}")
+            if rec.create_ptr and rec.target_value.startswith("192.168.100."):
+                last_octet = rec.target_value.split(".")[-1]
+                ptr_map[last_octet] = f"{rec.hostname}.empresa.test."
+
+    if "10" not in ptr_map:
+        ptr_map["10"] = "console.empresa.test."
+
+    reverse_lines = [
+        "$TTL    3600",
+        "@       IN      SOA     ns1.empresa.test. admin.empresa.test. (",
+        f"                        {serial}      ; Serial",
+        "                        3600            ; Refresh",
+        "                        900             ; Retry",
+        "                        604800          ; Expire",
+        "                        300 )           ; Negative Cache TTL",
+        "",
+        "@       IN      NS      ns1.empresa.test.",
+    ]
+    for octet in sorted(ptr_map.keys(), key=lambda x: int(x)):
+        reverse_lines.append(f"{octet:<7} IN      PTR     {ptr_map[octet]}")
+
+    fwd_path = "/etc/bind/zones/db.empresa.test"
+    rev_path = "/etc/bind/zones/db.192.168.100"
+
+    old_fwd = open(fwd_path, "r", encoding="utf-8").read() if os.path.exists(fwd_path) else ""
+    old_rev = open(rev_path, "r", encoding="utf-8").read() if os.path.exists(rev_path) else ""
+
+    try:
+        _write_root_file(fwd_path, "\n".join(forward_lines) + "\n")
+        _write_root_file(rev_path, "\n".join(reverse_lines) + "\n")
+
+        chk_conf = subprocess.run(["sudo", "/usr/bin/named-checkconf"], capture_output=True, text=True, timeout=5)
+        if chk_conf.returncode != 0:
+            raise RuntimeError(f"named-checkconf falhou: {chk_conf.stderr or chk_conf.stdout}")
+
+        chk_fwd = subprocess.run(
+            ["sudo", "/usr/bin/named-checkzone", "empresa.test", fwd_path],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if chk_fwd.returncode != 0:
+            raise RuntimeError(f"named-checkzone direta falhou: {chk_fwd.stderr or chk_fwd.stdout}")
+
+        chk_rev = subprocess.run(
+            ["sudo", "/usr/bin/named-checkzone", "100.168.192.in-addr.arpa", rev_path],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if chk_rev.returncode != 0:
+            raise RuntimeError(f"named-checkzone reversa falhou: {chk_rev.stderr or chk_rev.stdout}")
+
+        rel = subprocess.run(["sudo", "/usr/sbin/rndc", "reload"], capture_output=True, text=True, timeout=5)
+        if rel.returncode != 0:
+            subprocess.run(["sudo", "/usr/bin/systemctl", "reload", "bind9"], check=True, timeout=8)
+
+        return True, f"Zonas DNS validadas e recarregadas (Serial {serial})."
+    except Exception as exc:
+        if old_fwd:
+            _write_root_file(fwd_path, old_fwd)
+        if old_rev:
+            _write_root_file(rev_path, old_rev)
+        return False, str(exc)
+
+
+def test_dns_query(fqdn: str):
+    clean = re.sub(r"[^a-zA-Z0-9.-]", "", fqdn.strip())
+    if not clean:
+        return "Informe um FQDN valido."
+    try:
+        res = subprocess.run(["dig", "@127.0.0.1", clean, "+short"], capture_output=True, text=True, timeout=4)
+        out = res.stdout.strip()
+        return out if out else "Sem resposta (NXDOMAIN ou registro inexistente)."
+    except Exception as exc:
+        return f"Erro ao consultar dig: {exc}"
+
+
+# ==================== DHCP (KEA DHCPv4) ====================
+
+def get_kea_leases():
+    lease_file = "/var/lib/kea/kea-leases4.csv"
+    leases = []
+    if not os.path.exists(lease_file):
+        return leases
+    try:
+        with open(lease_file, "r", encoding="utf-8", errors="ignore") as f:
+            lines = [l.strip() for l in f if l.strip()]
+        if len(lines) <= 1:
+            return leases
+        headers = lines[0].split(",")
+        for line in lines[1:]:
+            cols = line.split(",")
+            row = dict(zip(headers, cols))
+            expire_ts = int(row.get("expire", "0") or 0)
+            expire_str = datetime.fromtimestamp(expire_ts).strftime("%d/%m/%Y %H:%M:%S") if expire_ts > 0 else "-"
+            leases.append({
+                "address": row.get("address", ""),
+                "hwaddr": row.get("hwaddr", ""),
+                "hostname": row.get("hostname", "") or "(sem hostname)",
+                "expire": expire_str,
+                "state": "Ativo" if row.get("state", "0") == "0" else f"Estado {row.get('state')}",
+            })
+    except Exception:
+        pass
+    return leases
+
+
+def apply_kea_configuration():
+    reservations = []
+    for res in DhcpReservation.objects.all().order_by("ip_address"):
+        reservations.append({
+            "hw-address": res.mac_address.lower(),
+            "ip-address": res.ip_address,
+            "hostname": res.hostname,
+        })
+
+    kea_config = {
+        "Dhcp4": {
+            "interfaces-config": {
+                "interfaces": ["enp0s8"],
+            },
+            "control-socket": {
+                "socket-type": "unix",
+                "socket-name": "/run/kea/kea4-ctrl-socket",
+            },
+            "lease-database": {
+                "type": "memfile",
+                "persist": True,
+                "name": "/var/lib/kea/kea-leases4.csv",
+                "lfc-interval": 3600,
+            },
+            "renew-timer": 900,
+            "rebind-timer": 1800,
+            "valid-lifetime": 3600,
+            "option-data": [
+                {"name": "domain-name-servers", "data": "192.168.100.10"},
+                {"name": "domain-name", "data": "empresa.test"},
+            ],
+            "subnet4": [
+                {
+                    "id": 1,
+                    "subnet": "192.168.100.0/24",
+                    "pools": [
+                        {"pool": "192.168.100.100 - 192.168.100.150"}
+                    ],
+                    "reservations": reservations,
+                }
+            ],
+            "loggers": [
+                {
+                    "name": "kea-dhcp4",
+                    "output_options": [{"output": "syslog"}],
+                    "severity": "INFO",
+                    "debuglevel": 0,
+                }
+            ],
+        }
+    }
+
+    conf_path = "/etc/kea/kea-dhcp4.conf"
+    old_conf = open(conf_path, "r", encoding="utf-8").read() if os.path.exists(conf_path) else ""
+    new_json = json.dumps(kea_config, indent=2) + "\n"
+
+    try:
+        _write_root_file(conf_path, new_json)
+        chk = subprocess.run(["sudo", "/usr/sbin/kea-dhcp4", "-t", conf_path], capture_output=True, text=True, timeout=5)
+        if chk.returncode != 0:
+            raise RuntimeError(f"kea-dhcp4 -t falhou: {chk.stderr or chk.stdout}")
+
+        subprocess.run(["sudo", "/usr/bin/systemctl", "restart", "kea-dhcp4-server"], check=True, timeout=10)
+        return True, "Configuracao Kea DHCPv4 validada e aplicada na interface enp0s8."
+    except Exception as exc:
+        if old_conf:
+            _write_root_file(conf_path, old_conf)
+        return False, str(exc)
+
+
+# ==================== SAMBA / SMB (OPCAO 9) ====================
+
+def ensure_default_samba_shares():
+    if SambaShare.objects.count() == 0:
+        SambaShare.objects.get_or_create(
+            name="departamentos",
+            defaults={
+                "path": "/srv/samba/departamentos",
+                "comment": "Compartilhamento Departamental",
+                "valid_users": "ronald",
+                "read_only": False,
+                "browseable": True,
+                "created_by": "sistema",
+            },
+        )
+
+
+def apply_samba_configuration():
+    ensure_default_samba_shares()
+    shares = list(SambaShare.objects.all().order_by("name"))
+
+    lines = [
+        "[global]",
+        "   workgroup = EMPRESA",
+        "   server string = Servidor de Arquivos N2 - Campus Acopiara",
+        "   server role = standalone server",
+        "   interfaces = 127.0.0.0/8 192.168.100.10/24",
+        "   bind interfaces only = yes",
+        "   security = user",
+        "   map to guest = Never",
+        "   log file = /var/log/samba/log.%m",
+        "   max log size = 1000",
+        "",
+    ]
+
+    for sh in shares:
+        subprocess.run(["sudo", "/usr/bin/mkdir", "-p", sh.path], check=False, timeout=5)
+        subprocess.run(["sudo", "/usr/bin/chown", "-R", "ronald:ronald", sh.path], check=False, timeout=5)
+        subprocess.run(["sudo", "/usr/bin/chmod", "-R", "0775", sh.path], check=False, timeout=5)
+
+        lines.extend([
+            f"[{sh.name}]",
+            f"   comment = {sh.comment}",
+            f"   path = {sh.path}",
+            f"   browseable = {'yes' if sh.browseable else 'no'}",
+            f"   read only = {'yes' if sh.read_only else 'no'}",
+            f"   valid users = {sh.valid_users}",
+            "   create mask = 0664",
+            "   directory mask = 0775",
+            "",
+        ])
+
+    smb_path = "/etc/samba/smb.conf"
+    old_smb = open(smb_path, "r", encoding="utf-8").read() if os.path.exists(smb_path) else ""
+
+    try:
+        _write_root_file(smb_path, "\n".join(lines))
+        chk = subprocess.run(["sudo", "/usr/bin/testparm", "-s"], capture_output=True, text=True, timeout=5)
+        if chk.returncode != 0:
+            raise RuntimeError(f"testparm falhou: {chk.stderr or chk.stdout}")
+
+        subprocess.run(["sudo", "/usr/bin/systemctl", "restart", "smbd", "nmbd"], check=True, timeout=10)
+        return True, "Configuracao Samba validada com testparm e aplicada com sucesso."
+    except Exception as exc:
+        if old_smb:
+            _write_root_file(smb_path, old_smb)
+        return False, str(exc)
+
+
+def list_samba_users():
+    try:
+        res = subprocess.run(["sudo", "/usr/bin/pdbedit", "-L"], capture_output=True, text=True, timeout=5)
+        users = []
+        for line in res.stdout.splitlines():
+            if ":" in line:
+                parts = line.split(":")
+                users.append({"username": parts[0], "uid": parts[1], "full_name": parts[2] if len(parts) > 2 else parts[0]})
+        return users
+    except Exception:
+        return []
+
+
+def create_or_update_samba_user(username: str, password: str):
+    clean_user = re.sub(r"[^a-zA-Z0-9_-]", "", username.strip())
+    if not clean_user or len(password) < 4:
+        return False, "Informe um usuario Linux valido do servidor e senha com ao menos 4 caracteres."
+    try:
+        res = subprocess.run(
+            ["sudo", "/usr/bin/smbpasswd", "-a", "-s", clean_user],
+            input=f"{password}\n{password}\n",
+            capture_output=True,
+            text=True,
+            timeout=6,
+        )
+        if res.returncode != 0:
+            return False, f"Falha no smbpasswd (verifique se '{clean_user}' existe no Linux): {res.stderr.strip()}"
+        subprocess.run(["sudo", "/usr/bin/smbpasswd", "-e", clean_user], check=False, timeout=5)
+        return True, f"Credencial SMB configurada e habilitada para '{clean_user}'."
+    except Exception as exc:
+        return False, str(exc)
+
+
+def get_samba_status():
+    try:
+        res = subprocess.run(["sudo", "/usr/bin/smbstatus", "-b"], capture_output=True, text=True, timeout=5)
+        return res.stdout.strip() or "Nenhuma sessao SMB ativa no momento."
+    except Exception as exc:
+        return f"Nao foi possivel ler smbstatus: {exc}"
+
+
+# ==================== VDI (AGENTE HOST-ONLY WINDOWS) ====================
+
+def _vdi_headers():
+    return {
+        "Authorization": f"Bearer {settings.VDI_AGENT_TOKEN}",
+        "Content-Type": "application/json",
+    }
+
+
+def _extract_agent_error(resp):
+    try:
+        data = resp.json()
+        return data.get("detail", resp.text)
+    except Exception:
+        return resp.text or f"HTTP {resp.status_code}"
+
+
+def vdi_health():
+    try:
+        resp = requests.get(f"{settings.VDI_AGENT_URL}/health", timeout=3)
+        if resp.status_code == 200:
+            return True, resp.json()
+        return False, {"detail": f"HTTP {resp.status_code}"}
+    except Exception as exc:
+        return False, {"detail": str(exc)}
+
+
+def vdi_inventory():
+    try:
+        resp = requests.get(f"{settings.VDI_AGENT_URL}/inventory", headers=_vdi_headers(), timeout=8)
+        if resp.status_code == 200:
+            return True, resp.json()
+        return False, _extract_agent_error(resp)
+    except Exception as exc:
+        return False, f"Agente VDI inacessivel em {settings.VDI_AGENT_URL}: {exc}"
+
+
+def get_next_rdp_port():
+    used_ports = set(VdiInstance.objects.values_list("rdp_port", flat=True))
+    for port in range(3391, 3500):
+        if port not in used_ports:
+            return port
+    return 3391
+
+
+def vdi_provision(instance_name: str, owner: str, profile: str, rdp_port: int):
+    payload = {
+        "instance_name": instance_name.strip().upper(),
+        "owner": owner.strip(),
+        "profile": profile,
+        "rdp_port": int(rdp_port),
+    }
+    try:
+        resp = requests.post(
+            f"{settings.VDI_AGENT_URL}/vms/provision",
+            headers=_vdi_headers(),
+            json=payload,
+            timeout=190,
+        )
+        if resp.status_code == 200:
+            return True, resp.json()
+        return False, _extract_agent_error(resp)
+    except Exception as exc:
+        return False, f"Erro de comunicacao com agente VDI: {exc}"
+
+
+def vdi_stop(instance_name: str, force: bool = False):
+    try:
+        resp = requests.post(
+            f"{settings.VDI_AGENT_URL}/vms/{instance_name}/stop",
+            headers=_vdi_headers(),
+            json={"force": force},
+            timeout=35,
+        )
+        if resp.status_code == 200:
+            return True, resp.json()
+        return False, _extract_agent_error(resp)
+    except Exception as exc:
+        return False, f"Erro ao desligar VM VDI: {exc}"
+
+
+def vdi_delete(instance_name: str):
+    try:
+        resp = requests.delete(
+            f"{settings.VDI_AGENT_URL}/vms/{instance_name}",
+            headers=_vdi_headers(),
+            timeout=95,
+        )
+        if resp.status_code == 200:
+            return True, resp.json()
+        return False, _extract_agent_error(resp)
+    except Exception as exc:
+        return False, f"Erro ao excluir VM VDI: {exc}"

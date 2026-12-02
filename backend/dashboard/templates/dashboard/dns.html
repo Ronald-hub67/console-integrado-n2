@@ -1,0 +1,90 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h2>DNS Interno — BIND 9 (Zona empresa.test)</h2>
+<p style="color: #64748b; margin-bottom: 1.25rem;">Gerenciamento de registros diretos (A / CNAME) e zona reversa <code>100.168.192.in-addr.arpa</code> com validação automática (<code>named-checkzone</code>).</p>
+
+<div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 1.25rem;">
+    <div class="card">
+        <h3 style="margin-bottom:0.8rem;">Adicionar ou Atualizar Registro DNS</h3>
+        <form method="post" style="display:grid; grid-template-columns: 1fr 120px 1fr; gap:0.6rem; align-items:end;">
+            {% csrf_token %}
+            <input type="hidden" name="op" value="save">
+            <div>
+                <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Hostname (.empresa.test)</label>
+                <input type="text" name="hostname" placeholder="ex: app" required style="width:100%;">
+            </div>
+            <div>
+                <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Tipo</label>
+                <select name="record_type" style="width:100%;">
+                    <option value="A">A (IPv4)</option>
+                    <option value="CNAME">CNAME</option>
+                </select>
+            </div>
+            <div>
+                <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Destino (IP ou Alias)</label>
+                <input type="text" name="target_value" placeholder="192.168.100.20" required style="width:100%;">
+            </div>
+            <div style="grid-column: span 2;">
+                <label style="font-size:0.82rem;"><input type="checkbox" name="create_ptr" checked> Criar/atualizar registro reverso (PTR) automaticamente</label>
+            </div>
+            <div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Salvar &amp; Recarregar Zona</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-bottom:0.8rem;">Teste de Resolução (dig @127.0.0.1)</h3>
+        <form method="post" style="display:flex; gap:0.5rem;">
+            {% csrf_token %}
+            <input type="hidden" name="op" value="test_dig">
+            <input type="text" name="fqdn" value="{{ tested_fqdn }}" style="flex:1;">
+            <button type="submit" class="btn btn-secondary">Consultar</button>
+        </form>
+        {% if dig_result %}
+            <div style="margin-top:0.8rem; background:#0f172a; color:#86efac; padding:0.7rem; border-radius:6px; font-family:monospace; font-size:0.84rem;">
+                {{ tested_fqdn }} &rarr; {{ dig_result }}
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-bottom:0.8rem;">Registros Ativos na Zona <code>empresa.test</code></h3>
+    <table>
+        <thead>
+            <tr>
+                <th>FQDN</th>
+                <th>Tipo</th>
+                <th>Destino</th>
+                <th>PTR Reverso</th>
+                <th>Autor</th>
+                <th>Ação</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in records %}
+            <tr>
+                <td style="font-weight:600;">{{ r.hostname }}.empresa.test</td>
+                <td><span class="pill pill-info">{{ r.record_type }}</span></td>
+                <td><code>{{ r.target_value }}</code></td>
+                <td>{% if r.create_ptr %}Sim{% else %}Não{% endif %}</td>
+                <td>{{ r.created_by }}</td>
+                <td>
+                    {% if r.hostname != 'ns1' and r.hostname != 'console' %}
+                    <form method="post" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="op" value="delete">
+                        <input type="hidden" name="record_id" value="{{ r.id }}">
+                        <button type="submit" class="btn btn-danger btn-sm">Excluir</button>
+                    </form>
+                    {% else %}
+                    <span style="font-size:0.78rem; color:#64748b;">Protegido</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

@@ -1,44 +1,60 @@
 {% extends 'dashboard/base.html' %}
 {% block content %}
-<h2>Status dos Serviços do Servidor</h2>
-<p style="color: #64748b; margin-bottom: 1.5rem;">Monitoramento dos serviços ativos no Debian (192.168.100.10)</p>
+<h2>Controle de Serviços e Daemons</h2>
+<p style="color: #64748b; margin-bottom: 1.25rem;">Gerenciamento unificado dos serviços da Parte 1 e Parte 2 no Debian (192.168.100.10)</p>
 
-<div style="background: white; border-radius: 8px; padding: 1.5rem; border: 1px solid #e2e8f0;">
-    <table style="width: 100%; border-collapse: collapse;">
+<div class="card">
+    <table>
         <thead>
-            <tr style="background: #f8fafc; text-align: left; border-bottom: 2px solid #e2e8f0;">
-                <th style="padding: 0.75rem;">Serviço</th>
-                <th style="padding: 0.75rem;">Estado</th>
-                <th style="padding: 0.75rem;">Porta</th>
+            <tr>
+                <th>Serviço</th>
+                <th>Escopo</th>
+                <th>Porta</th>
+                <th>Estado Atual</th>
+                <th>Ações Operacionais</th>
             </tr>
         </thead>
         <tbody>
-            <tr style="border-bottom: 1px solid #f1f5f9;">
-                <td style="padding: 0.75rem; font-weight: 600;">Apache (HTTP)</td>
-                <td style="padding: 0.75rem; color: #16a34a; font-weight: 600;">● Ativo</td>
-                <td style="padding: 0.75rem;">80 / 8000</td>
+            {% for s in services %}
+            <tr>
+                <td style="font-weight: 600;">{{ s.name }}</td>
+                <td><span class="pill pill-info">{{ s.category }}</span></td>
+                <td>{{ s.port }}</td>
+                <td>
+                    {% if s.status == 'Ativo' %}
+                        <span class="pill pill-ok">● Ativo</span>
+                    {% else %}
+                        <span class="pill pill-err">● {{ s.status }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <form method="post" action="/servicos/acao/" style="display:inline-flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+                        {% csrf_token %}
+                        <input type="hidden" name="service_id" value="{{ s.id }}">
+                        <button type="submit" name="action" value="start" class="btn btn-primary btn-sm">Iniciar</button>
+                        <button type="submit" name="action" value="restart" class="btn btn-warning btn-sm">Reiniciar</button>
+                        {% if s.id == 'ssh' %}
+                            <label style="font-size:0.75rem; color:#991b1b; display:inline-flex; align-items:center; gap:3px;">
+                                <input type="checkbox" name="confirm_ssh" value="1"> Confirmar parada SSH
+                            </label>
+                        {% endif %}
+                        <button type="submit" name="action" value="stop" class="btn btn-danger btn-sm">Parar</button>
+                    </form>
+                </td>
             </tr>
-            <tr style="border-bottom: 1px solid #f1f5f9;">
-                <td style="padding: 0.75rem; font-weight: 600;">vsftpd (FTP)</td>
-                <td style="padding: 0.75rem; color: #16a34a; font-weight: 600;">● Ativo</td>
-                <td style="padding: 0.75rem;">21</td>
-            </tr>
-            <tr style="border-bottom: 1px solid #f1f5f9;">
-                <td style="padding: 0.75rem; font-weight: 600;">Postfix (SMTP)</td>
-                <td style="padding: 0.75rem; color: #16a34a; font-weight: 600;">● Ativo</td>
-                <td style="padding: 0.75rem;">25</td>
-            </tr>
-            <tr style="border-bottom: 1px solid #f1f5f9;">
-                <td style="padding: 0.75rem; font-weight: 600;">Dovecot (IMAP)</td>
-                <td style="padding: 0.75rem; color: #16a34a; font-weight: 600;">● Ativo</td>
-                <td style="padding: 0.75rem;">143</td>
-            </tr>
-            <tr style="border-bottom: 1px solid #f1f5f9;">
-                <td style="padding: 0.75rem; font-weight: 600;">OpenSSH (SSH)</td>
-                <td style="padding: 0.75rem; color: #16a34a; font-weight: 600;">● Ativo</td>
-                <td style="padding: 0.75rem;">22</td>
-            </tr>
+            {% endfor %}
         </tbody>
     </table>
+</div>
+
+<div class="card" style="border-left: 4px solid #15803d;">
+    <h3 style="margin-bottom:0.4rem;">Recuperação Independente do OpenSSH (ADR-001)</h3>
+    <p style="font-size:0.86rem; color:#475569; margin-bottom:0.8rem;">
+        Caso o daemon <strong>ssh</strong> seja interrompido durante testes, esta ação aciona o gatilho local <code>systemd.path</code> diretamente no servidor sem depender de conexão SSH externa.
+    </p>
+    <form method="post" action="/servicos/recuperar-ssh/">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary">🔄 Restaurar OpenSSH via Gatilho Local</button>
+    </form>
 </div>
 {% endblock %}

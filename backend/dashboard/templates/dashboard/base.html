@@ -3,55 +3,92 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Console Integrado de serviços</title>
+    <title>Console Integrado de Serviços - N2 Final</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
         body { display: flex; min-height: 100vh; background-color: #f8fafc; color: #334155; }
-        .sidebar { width: 250px; background-color: #15803d; color: white; display: flex; flex-direction: column; flex-shrink: 0; }
+        .sidebar { width: 255px; background-color: #15803d; color: white; display: flex; flex-direction: column; flex-shrink: 0; }
         .sidebar-header { padding: 1.2rem; background-color: #166534; display: flex; align-items: center; gap: 0.8rem; border-bottom: 1px solid #15803d; }
         .if-logo { background-color: #dc2626; color: white; font-weight: bold; padding: 4px 8px; border-radius: 4px; font-size: 0.85rem; text-align: center; line-height: 1.1; }
         .if-text { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; line-height: 1.2; }
-        .menu { list-style: none; padding: 1rem 0; flex: 1; }
-        .menu li a { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.25rem; color: #dcfce7; text-decoration: none; font-size: 0.9rem; font-weight: 500; }
-        .menu li a:hover, .menu li.active a { background-color: #166534; color: white; }
-        .menu li.disabled a { opacity: 0.5; color: #86efac; cursor: not-allowed; }
+        .menu-section { padding: 0.6rem 1.25rem 0.25rem; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.8px; color: #86efac; font-weight: 700; }
+        .menu { list-style: none; padding: 0.5rem 0; flex: 1; }
+        .menu li a { display: flex; align-items: center; gap: 0.7rem; padding: 0.62rem 1.25rem; color: #dcfce7; text-decoration: none; font-size: 0.88rem; font-weight: 500; transition: background 0.15s; }
+        .menu li a:hover, .menu li.active a { background-color: #166534; color: white; border-left: 4px solid #86efac; }
         .main-content { flex: 1; display: flex; flex-direction: column; overflow-y: auto; }
         .topbar { background: white; padding: 0.8rem 1.5rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; }
-        .topbar-title { font-size: 0.85rem; color: #64748b; font-weight: 600; }
-        .topbar-badges { display: flex; gap: 0.8rem; align-items: center; }
-        .badge { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 0.3rem 0.6rem; border-radius: 4px; font-size: 0.8rem; color: #475569; font-weight: 500; }
+        .topbar-title { font-size: 0.88rem; color: #475569; font-weight: 700; }
+        .topbar-badges { display: flex; gap: 0.7rem; align-items: center; flex-wrap: wrap; }
+        .badge { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 0.3rem 0.65rem; border-radius: 6px; font-size: 0.78rem; color: #334155; font-weight: 600; }
         .content { padding: 1.5rem; flex: 1; }
+        .alert { padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.88rem; font-weight: 500; }
+        .alert-success { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+        .alert-error { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+        .alert-warning { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+        .card { background: white; border-radius: 8px; padding: 1.35rem; border: 1px solid #e2e8f0; margin-bottom: 1.25rem; }
+        .btn { padding: 0.5rem 0.95rem; border: none; border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+        .btn-primary { background: #15803d; color: white; }
+        .btn-primary:hover { background: #166534; }
+        .btn-secondary { background: #e2e8f0; color: #334155; }
+        .btn-warning { background: #d97706; color: white; }
+        .btn-danger { background: #dc2626; color: white; }
+        .btn-sm { padding: 0.32rem 0.65rem; font-size: 0.78rem; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #f8fafc; text-align: left; padding: 0.7rem; border-bottom: 2px solid #e2e8f0; font-size: 0.82rem; color: #475569; }
+        td { padding: 0.7rem; border-bottom: 1px solid #f1f5f9; font-size: 0.86rem; }
+        input[type="text"], input[type="password"], input[type="number"], select { padding: 0.5rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.86rem; }
+        .pill { padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; display: inline-block; }
+        .pill-ok { background: #dcfce7; color: #166534; }
+        .pill-err { background: #fee2e2; color: #991b1b; }
+        .pill-warn { background: #fef3c7; color: #92400e; }
+        .pill-info { background: #e0f2fe; color: #075985; }
     </style>
 </head>
 <body>
     <div class="sidebar">
         <div class="sidebar-header">
             <div class="if-logo">IF</div>
-            <div class="if-text">INSTITUTO<br>FEDERAL<br>CEARÁ</div>
+            <div class="if-text">INSTITUTO<br>FEDERAL<br>CEARÁ · ACOPIARA</div>
         </div>
         <ul class="menu">
-            <li><a href="/dashboard/"><span>🟢</span> Visão geral</a></li>
-            <li><a href="/servicos/"><span>⚙️</span> Serviços</a></li>
-            <li><a href="/arquivos/"><span>📁</span> Arquivos</a></li>
-            <li><a href="/email/"><span>✉️</span> E-mail</a></li>
-            <li><a href="/ssh/"><span>💻</span> Acesso SSH</a></li>
-            <li><a href="/logs/"><span>📋</span> Logs técnicos</a></li>
-            <li class="disabled"><a href="#"><span>🛡️</span> Auditoria - Parte 2</a></li>
-            <li class="disabled"><a href="#"><span>⭐</span> Novos serviços - Parte 2</a></li>
+            <div class="menu-section">Operação Central</div>
+            <li class="{% if active_menu == 'dashboard' %}active{% endif %}"><a href="/dashboard/"><span>🟢</span> Visão geral</a></li>
+            <li class="{% if active_menu == 'servicos' %}active{% endif %}"><a href="/servicos/"><span>⚙️</span> Serviços &amp; Daemons</a></li>
+            <li class="{% if active_menu == 'auditoria' %}active{% endif %}"><a href="/auditoria/"><span>🛡️</span> Auditoria</a></li>
+
+            <div class="menu-section">Infraestrutura &amp; VDI</div>
+            <li class="{% if active_menu == 'dns' %}active{% endif %}"><a href="/dns/"><span>🌐</span> DNS (BIND 9)</a></li>
+            <li class="{% if active_menu == 'dhcp' %}active{% endif %}"><a href="/dhcp/"><span>🔌</span> DHCP (Kea)</a></li>
+            <li class="{% if active_menu == 'samba' %}active{% endif %}"><a href="/samba/"><span>📂</span> Samba / SMB</a></li>
+            <li class="{% if active_menu == 'vdi' %}active{% endif %}"><a href="/vdi/"><span>🖥️</span> Orquestrador VDI</a></li>
+
+            <div class="menu-section">Serviços Parte 1</div>
+            <li class="{% if active_menu == 'arquivos' %}active{% endif %}"><a href="/arquivos/"><span>📁</span> Arquivos (FTP/HTTP)</a></li>
+            <li class="{% if active_menu == 'email' %}active{% endif %}"><a href="/email/"><span>✉️</span> E-mail</a></li>
+            <li class="{% if active_menu == 'ssh' %}active{% endif %}"><a href="/ssh/"><span>💻</span> Acesso SSH</a></li>
+            <li class="{% if active_menu == 'logs' %}active{% endif %}"><a href="/logs/"><span>📋</span> Logs técnicos</a></li>
         </ul>
-        <div style="padding: 1rem;">
-            <a href="/logout/" style="color: #dcfce7; text-decoration: none; font-size: 0.85rem; font-weight: 600;">🚪 Sair</a>
+        <div style="padding: 1rem; border-top: 1px solid #166534;">
+            <a href="/logout/" style="color: #dcfce7; text-decoration: none; font-size: 0.85rem; font-weight: 600;">🚪 Encerrar sessão</a>
         </div>
     </div>
     <div class="main-content">
         <div class="topbar">
-            <div class="topbar-title">Console Integrado de serviços <span style="font-size:0.75rem; color:#94a3b8; margin-left:8px;">N2 Parte 1</span></div>
+            <div class="topbar-title">Console Integrado de Serviços <span style="font-size:0.75rem; color:#15803d; background:#dcfce7; padding:2px 8px; border-radius:4px; margin-left:8px;">Projeto Final N2</span></div>
             <div class="topbar-badges">
                 <div class="badge">🖥 Debian · {{ server_ip|default:"192.168.100.10" }}</div>
+                <div class="badge">🔗 Host-Only · 192.168.56.10</div>
                 <div class="badge">👤 {{ username }} ({{ role }})</div>
             </div>
         </div>
         <div class="content">
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert {% if message.tags == 'success' %}alert-success{% elif message.tags == 'warning' %}alert-warning{% else %}alert-error{% endif %}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
             {% block content %}{% endblock %}
         </div>
     </div>

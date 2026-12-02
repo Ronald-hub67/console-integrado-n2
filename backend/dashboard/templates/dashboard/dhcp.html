@@ -1,0 +1,79 @@
+{% extends 'dashboard/base.html' %}
+{% block content %}
+<h2>DHCP Isolado — Kea DHCPv4 (Rede Interna 192.168.100.0/24)</h2>
+<p style="color: #64748b; margin-bottom: 1.25rem;">Escutando exclusivamente na interface <code>enp0s8</code> · Pool dinâmico: <code>192.168.100.100 – 192.168.100.150</code> · DNS: <code>192.168.100.10</code> (sem gateway para preservar NAT).</p>
+
+<div class="card">
+    <h3 style="margin-bottom:0.8rem;">Cadastrar Reserva Estática por MAC Address</h3>
+    <form method="post" style="display:grid; grid-template-columns: 1fr 1fr 1fr 1.2fr 140px; gap:0.6rem; align-items:end;">
+        {% csrf_token %}
+        <input type="hidden" name="op" value="save">
+        <div>
+            <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Hostname</label>
+            <input type="text" name="hostname" placeholder="ex: ubuntu-cliente" required style="width:100%;">
+        </div>
+        <div>
+            <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Endereço MAC</label>
+            <input type="text" name="mac_address" placeholder="08:00:27:xx:xx:xx" required style="width:100%;">
+        </div>
+        <div>
+            <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">IP Reservado</label>
+            <input type="text" name="ip_address" placeholder="192.168.100.50" required style="width:100%;">
+        </div>
+        <div>
+            <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Descrição</label>
+            <input type="text" name="description" placeholder="Estação de testes" style="width:100%;">
+        </div>
+        <div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Salvar Reserva</button>
+        </div>
+    </form>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
+    <div class="card">
+        <h3 style="margin-bottom:0.8rem;">Reservas Estáticas Configuradas</h3>
+        <table>
+            <thead><tr><th>Hostname</th><th>MAC</th><th>IP Fixo</th><th>Ação</th></tr></thead>
+            <tbody>
+                {% for r in reservations %}
+                <tr>
+                    <td style="font-weight:600;">{{ r.hostname }}</td>
+                    <td><code>{{ r.mac_address }}</code></td>
+                    <td><code>{{ r.ip_address }}</code></td>
+                    <td>
+                        <form method="post" style="display:inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="op" value="delete">
+                            <input type="hidden" name="reservation_id" value="{{ r.id }}">
+                            <button type="submit" class="btn btn-danger btn-sm">Remover</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" style="color:#64748b;">Nenhuma reserva estática cadastrada.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-bottom:0.8rem;">Concessões Ativas (Leases Kea)</h3>
+        <table>
+            <thead><tr><th>IP Concedido</th><th>MAC</th><th>Hostname</th><th>Expira em</th></tr></thead>
+            <tbody>
+                {% for l in leases %}
+                <tr>
+                    <td><code>{{ l.address }}</code></td>
+                    <td><code>{{ l.hwaddr }}</code></td>
+                    <td>{{ l.hostname }}</td>
+                    <td>{{ l.expire }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" style="color:#64748b;">Nenhuma concessão ativa registrada no arquivo de leases.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
