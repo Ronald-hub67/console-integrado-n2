@@ -3,7 +3,7 @@ from unittest import mock
 
 from django.test import RequestFactory, SimpleTestCase
 
-from .services import get_client_ip, next_dns_serial
+from .services import clean_samba_comment, get_client_ip, next_dns_serial, parse_samba_users
 
 
 class ClientIpTests(SimpleTestCase):
@@ -66,3 +66,29 @@ class DnsSerialTests(SimpleTestCase):
     def test_sem_zona_publicada(self):
         self._now(2026, 12, 4)
         self.assertEqual(next_dns_serial("", ""), 2026120400)
+
+
+class SambaValidacaoTests(SimpleTestCase):
+    """Opcao 9: nada digitado no painel pode virar diretiva no smb.conf (que roda como root)."""
+
+    def test_comentario_com_quebra_de_linha_nao_injeta_diretiva(self):
+        c = clean_samba_comment("Pasta\n   root preexec = /bin/sh -c id")
+        self.assertNotIn("\n", c)
+        self.assertNotIn("=", c)
+
+    def test_comentario_mantem_acentos(self):
+        self.assertEqual(clean_samba_comment("Coordenação (TI) - 2026"), "Coordenação (TI) - 2026")
+
+    def test_usuario_com_quebra_de_linha_e_recusado(self):
+        users, err = parse_samba_users("ronald\nforce user = root", require_existing=False)
+        self.assertTrue(err)
+        self.assertEqual(users, [])
+
+    def test_lista_de_usuarios_normalizada(self):
+        users, err = parse_samba_users("n2smb_rw, n2smb_ro  n2smb_rw", require_existing=False)
+        self.assertEqual(err, "")
+        self.assertEqual(users, ["n2smb_rw", "n2smb_ro"])
+
+    def test_usuario_inexistente_e_recusado(self):
+        _, err = parse_samba_users("usuario_que_nao_existe_n2")
+        self.assertIn("não existe", err)

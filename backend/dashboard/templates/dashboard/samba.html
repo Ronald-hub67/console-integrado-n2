@@ -19,10 +19,18 @@
             </div>
             <div>
                 <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Usuários Autorizados</label>
-                <input type="text" name="valid_users" value="ronald" required style="width:100%;">
+                <input type="text" name="valid_users" value="ronald" required style="width:100%;" title="Separados por vírgula">
             </div>
-            <div style="grid-column: span 2;">
-                <label style="font-size:0.82rem;"><input type="checkbox" name="read_only"> Somente leitura (Read-Only)</label>
+            <div>
+                <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Podem gravar (se somente leitura)</label>
+                <input type="text" name="write_list" placeholder="ex: n2smb_rw" style="width:100%;">
+            </div>
+            <div>
+                <label style="font-size:0.78rem; font-weight:600; display:block; margin-bottom:4px;">Cota (MB, 0 = sem cota)</label>
+                <input type="number" name="quota_mb" value="0" min="0" max="4096" style="width:100%;">
+            </div>
+            <div>
+                <label style="font-size:0.82rem;"><input type="checkbox" name="read_only"> Somente leitura (exceto lista de escrita)</label>
             </div>
             <div>
                 <button type="submit" class="btn btn-primary" style="width:100%;">Publicar Share</button>
@@ -61,6 +69,8 @@
                 <th>Caminho Local</th>
                 <th>Permissão</th>
                 <th>Usuários Válidos</th>
+                <th>Escrita</th>
+                <th>Cota / Uso</th>
                 <th>Acesso Cliente</th>
                 <th>Ação</th>
             </tr>
@@ -72,6 +82,14 @@
                 <td><code>{{ sh.path }}</code></td>
                 <td>{% if sh.read_only %}<span class="pill pill-warn">Somente Leitura</span>{% else %}<span class="pill pill-ok">Leitura / Escrita</span>{% endif %}</td>
                 <td>{{ sh.valid_users }}</td>
+                <td>{% if sh.write_list %}{{ sh.write_list }}{% elif sh.read_only %}ninguém{% else %}todos os autorizados{% endif %}</td>
+                <td>
+                    {% if sh.quota_mb %}
+                        {% if sh.usage %}{{ sh.usage.used_mb }} / {{ sh.usage.total_mb }} MB
+                        <span class="pill {% if sh.usage.percent >= 90 %}pill-warn{% else %}pill-ok{% endif %}">{{ sh.usage.percent }}%</span>
+                        {% else %}{{ sh.quota_mb }} MB <span class="pill pill-warn">não montada</span>{% endif %}
+                    {% else %}<span style="color:#64748b;">sem cota</span>{% endif %}
+                </td>
                 <td><code>smb://192.168.100.10/{{ sh.name }}</code></td>
                 <td>
                     {% if sh.name != 'departamentos' %}

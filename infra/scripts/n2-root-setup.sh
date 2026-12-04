@@ -1,6 +1,7 @@
 #!/bin/bash
 # Projeto N2 - ajustes que exigem root, executados uma unica vez:
 #   B. permissoes 0440 em /etc/sudoers.d/{hostnamectl,journalctl_logs,tail_logs}
+#   S. Samba: helper de cotas (/usr/local/sbin/n2-samba-cota) e usuarios n2smb_rw/n2smb_ro
 #   D. HTTPS no Apache (443) com certificado autoassinado + Django so em 127.0.0.1
 # Uso (no servidor):  sudo bash ~/n2-deploy/n2-root-setup.sh
 # Nao contem segredos: a chave privada e gerada aqui e fica em /etc/ssl/private.
@@ -20,6 +21,20 @@ for f in hostnamectl journalctl_logs tail_logs; do
     fi
 done
 ls -l /etc/sudoers.d/
+visudo -c
+
+echo "== S. Samba: helper de cotas e usuarios tecnicos de teste"
+install -o root -g root -m 0755 "$SRC/n2-samba-cota" /usr/local/sbin/n2-samba-cota
+SUDO_COTA=/etc/sudoers.d/console_n2_samba_cota
+TMP_SUDO="$(mktemp)"
+echo "ronald ALL=(root) NOPASSWD: /usr/local/sbin/n2-samba-cota" > "$TMP_SUDO"
+visudo -cf "$TMP_SUDO"
+install -o root -g root -m 0440 "$TMP_SUDO" "$SUDO_COTA"
+rm -f "$TMP_SUDO"
+for u in n2smb_rw n2smb_ro; do
+    id "$u" >/dev/null 2>&1 || useradd --system -M -N -s /usr/sbin/nologin -c "Usuario SMB de teste N2" "$u"
+done
+id n2smb_rw; id n2smb_ro
 visudo -c
 
 echo "== D1. Certificado autoassinado"

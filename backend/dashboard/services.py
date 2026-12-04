@@ -437,19 +437,98 @@ def ensure_default_samba_shares():
         )
 
 
+SAMBA_SHARE_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
+SAMBA_USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+SAMBA_COTA_HELPER = "/usr/local/sbin/n2-samba-cota"
+SAMBA_QUOTA_MIN_MB = 16
+SAMBA_QUOTA_MAX_MB = 4096
+
+
+def clean_samba_comment(comment: str) -> str:
+    """Descricao segura para o smb.conf: sem quebra de linha nem caracteres de controle.
+
+    Um '\\n' no comentario permitiria injetar diretivas (ex.: 'root preexec')
+    no smb.conf, que roda como root.
+    """
+    cleaned = re.sub(r"[^\w .,()/-]", "", comment or "", flags=re.UNICODE)
+    return re.sub(r" {2,}", " ", cleaned).strip()[:80] or "Compartilhamento Interno"
+
+
+def parse_samba_users(raw: str, require_existing: bool = True):
+    """Lista de usuarios separada por virgula/espaco. Retorna (lista, erro)."""
+    import pwd
+
+    users = [u for u in re.split(r"[,\s]+", (raw or "").strip().lower()) if u]
+    for u in users:
+        if not SAMBA_USER_RE.match(u):
+            return [], f"Usuário inválido: '{u}'. Use letras minúsculas, números, _ ou -."
+        if require_existing:
+            try:
+                pwd.getpwnam(u)
+            except KeyError:
+                return [], f"Usuário '{u}' não existe no servidor Linux."
+    # remove duplicados preservando a ordem
+    return list(dict.fromkeys(users)), ""
+
+
+def _samba_share_is_safe(sh) -> bool:
+    users, err = parse_samba_users(sh.valid_users, require_existing=False)
+    wl, err2 = parse_samba_users(sh.write_list, require_existing=False)
+    return bool(SAMBA_SHARE_RE.match(sh.name)) and bool(users) and not err and not err2 \
+        and sh.path == f"/srv/samba/{sh.name}"
+
+
+def apply_samba_quota(name: str, quota_mb: int):
+    """Cria ou amplia a cota rigida (imagem ext4 em loop) via helper root."""
+    if not os.path.exists(SAMBA_COTA_HELPER):
+        return False, "Helper de cotas não instalado (infra/scripts/n2-root-setup.sh)."
+    res = subprocess.run(
+        ["sudo", "-n", SAMBA_COTA_HELPER, "aplicar", name, str(int(quota_mb))],
+        capture_output=True, text=True, timeout=120,
+    )
+    if res.returncode != 0:
+        return False, (res.stderr or res.stdout or "falha no helper de cotas").strip()
+    return True, res.stdout.strip()
+
+
+def remove_samba_quota(name: str):
+    if not os.path.exists(SAMBA_COTA_HELPER) or not SAMBA_SHARE_RE.match(name):
+        return False, "helper ausente ou nome inválido"
+    res = subprocess.run(["sudo", "-n", SAMBA_COTA_HELPER, "remover", name], capture_output=True, text=True, timeout=60)
+    return res.returncode == 0, (res.stdout or res.stderr).strip()
+
+
+def get_share_usage(path: str):
+    """Uso da cota em MB (so quando o compartilhamento e um ponto de montagem com cota)."""
+    import shutil
+
+    if not os.path.ismount(path):
+        return None
+    du = shutil.disk_usage(path)
+    mb = 1024 * 1024
+    total = du.total // mb
+    used = du.used // mb
+    return {"total_mb": total, "used_mb": used, "free_mb": du.free // mb,
+            "percent": round(100 * used / total) if total else 0}
+
+
 def apply_samba_configuration():
     ensure_default_samba_shares()
-    shares = list(SambaShare.objects.all().order_by("name"))
+    shares = [sh for sh in SambaShare.objects.all().order_by("name") if _samba_share_is_safe(sh)]
 
     lines = [
         "[global]",
         "   workgroup = EMPRESA",
         "   server string = Servidor de Arquivos N2 - Campus Acopiara",
         "   server role = standalone server",
-        "   interfaces = 127.0.0.0/8 192.168.100.10/24",
+        # Rede interna (clientes do laboratorio) + host-only (Windows do aluno como cliente real)
+        "   interfaces = 127.0.0.0/8 192.168.100.10/24 192.168.56.10/24",
         "   bind interfaces only = yes",
+        "   hosts allow = 127. 192.168.100. 192.168.56.",
+        "   hosts deny = ALL",
         "   security = user",
         "   map to guest = Never",
+        "   server min protocol = SMB2_10",
         "   log file = /var/log/samba/log.%m",
         "   max log size = 1000",
         "",
@@ -457,16 +536,29 @@ def apply_samba_configuration():
 
     for sh in shares:
         subprocess.run(["sudo", "/usr/bin/mkdir", "-p", sh.path], check=False, timeout=5)
+        if sh.quota_mb:
+            ok, msg = apply_samba_quota(sh.name, sh.quota_mb)
+            if not ok:
+                return False, f"Cota de [{sh.name}] não aplicada: {msg}"
         subprocess.run(["sudo", "/usr/bin/chown", "-R", "ronald:ronald", sh.path], check=False, timeout=5)
         subprocess.run(["sudo", "/usr/bin/chmod", "-R", "0775", sh.path], check=False, timeout=5)
 
+        valid_users, _ = parse_samba_users(sh.valid_users, require_existing=False)
+        write_list, _ = parse_samba_users(sh.write_list, require_existing=False)
         lines.extend([
             f"[{sh.name}]",
-            f"   comment = {sh.comment}",
+            f"   comment = {clean_samba_comment(sh.comment)}",
             f"   path = {sh.path}",
             f"   browseable = {'yes' if sh.browseable else 'no'}",
             f"   read only = {'yes' if sh.read_only else 'no'}",
-            f"   valid users = {sh.valid_users}",
+            f"   valid users = {' '.join(valid_users)}",
+        ])
+        if write_list:
+            lines.append(f"   write list = {' '.join(write_list)}")
+        lines.extend([
+            # Acesso no disco sempre como 'ronald'; quem pode o que e decidido pelo Samba acima
+            "   force user = ronald",
+            "   force group = ronald",
             "   create mask = 0664",
             "   directory mask = 0775",
             "",

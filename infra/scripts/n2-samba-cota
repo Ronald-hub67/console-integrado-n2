@@ -1,0 +1,87 @@
+#!/bin/bash
+# Projeto N2 - cota rigida por compartilhamento Samba (opcao 9).
+# Cada compartilhamento com cota vira um sistema de arquivos ext4 de tamanho
+# fixo (imagem em loop) montado em /srv/samba/<nome>. Gravacoes acima do
+# limite falham no proprio kernel (ENOSPC -> NT_STATUS_DISK_FULL no cliente).
+#
+# Instalado em /usr/local/sbin/n2-samba-cota (root:root 0755) e liberado ao
+# console via sudoers SEM senha. Todos os argumentos sao validados aqui.
+#
+# Uso: n2-samba-cota aplicar <nome> <MB>   cria ou amplia a cota
+#      n2-samba-cota status  <nome>        tamanho/uso em MB ou "sem-cota"
+#      n2-samba-cota remover <nome>        desmonta e arquiva a imagem (dados preservados)
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+ACTION="${1:-}"
+NAME="${2:-}"
+MB="${3:-}"
+IMG_DIR=/srv/samba-cotas
+MIN_MB=16
+MAX_MB=4096
+
+die() { echo "ERRO: $*" >&2; exit 2; }
+
+[[ "$NAME" =~ ^[a-z0-9_-]{1,32}$ ]] || die "nome de compartilhamento invalido"
+IMG="$IMG_DIR/$NAME.img"
+DIR="/srv/samba/$NAME"
+FSTAB_LINE="$IMG $DIR ext4 loop,nofail,noatime 0 0"
+
+case "$ACTION" in
+status)
+    if mountpoint -q "$DIR"; then
+        df -BM --output=size,used,avail "$DIR" | tail -1 | tr -d 'M' | awk '{print "total_mb="$1" usado_mb="$2" livre_mb="$3}'
+    else
+        echo "sem-cota"
+    fi
+    ;;
+aplicar)
+    [[ "$MB" =~ ^[0-9]+$ ]] || die "cota deve ser um numero inteiro de MB"
+    (( MB >= MIN_MB && MB <= MAX_MB )) || die "cota deve ficar entre $MIN_MB e $MAX_MB MB"
+    install -d -o root -g root -m 0700 "$IMG_DIR"
+    mkdir -p "$DIR"
+
+    if [ -f "$IMG" ]; then
+        CUR=$(( $(stat -c %s "$IMG") / 1048576 ))
+        if (( MB < CUR )); then
+            die "reducao de cota ($CUR -> $MB MB) nao e suportada com dados no lugar; crie um novo compartilhamento"
+        elif (( MB > CUR )); then
+            mountpoint -q "$DIR" || mount "$DIR"
+            truncate -s "${MB}M" "$IMG"
+            LOOP=$(findmnt -n -o SOURCE "$DIR")
+            losetup -c "$LOOP"
+            resize2fs -p "$LOOP" >/dev/null
+        fi
+    else
+        fallocate -l "${MB}M" "$IMG"
+        chmod 0600 "$IMG"
+        mkfs.ext4 -q -F -m 0 -L "smb-$NAME" "$IMG"
+        TMP=$(mktemp -d)
+        mount -o loop "$IMG" "$TMP"
+        rmdir "$TMP/lost+found" 2>/dev/null || true
+        # leva o conteudo atual para dentro da cota (a copia original fica oculta sob o ponto de montagem)
+        cp -a "$DIR"/. "$TMP"/
+        umount "$TMP"
+        rmdir "$TMP"
+    fi
+
+    grep -qF "$IMG " /etc/fstab || echo "$FSTAB_LINE" >> /etc/fstab
+    mountpoint -q "$DIR" || mount "$DIR"
+    chown ronald:ronald "$DIR"
+    chmod 2775 "$DIR"
+    "$0" status "$NAME"
+    ;;
+remover)
+    if mountpoint -q "$DIR"; then umount "$DIR"; fi
+    if grep -qF "$IMG " /etc/fstab; then
+        sed -i "\#^$IMG #d" /etc/fstab
+    fi
+    if [ -f "$IMG" ]; then
+        mv "$IMG" "$IMG.removido-$(date +%Y%m%d%H%M%S)"
+    fi
+    echo "sem-cota"
+    ;;
+*)
+    die "acao invalida (use aplicar, status ou remover)"
+    ;;
+esac

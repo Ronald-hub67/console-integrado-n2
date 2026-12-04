@@ -15,6 +15,13 @@ from django.shortcuts import redirect, render
 
 from .models import AuditLog, DhcpReservation, DnsRecord, SambaShare, VdiInstance
 from .services import (
+    SAMBA_QUOTA_MAX_MB,
+    SAMBA_QUOTA_MIN_MB,
+    SAMBA_SHARE_RE,
+    clean_samba_comment,
+    get_share_usage,
+    parse_samba_users,
+    remove_samba_quota,
     apply_bind9_configuration,
     apply_kea_configuration,
     apply_samba_configuration,
@@ -371,29 +378,59 @@ def samba_view(request):
             return redirect("samba")
 
         if op == "save_share":
-            name = re.sub(r"[^a-zA-Z0-9_-]", "", request.POST.get("name", "").strip().lower())
-            comment = request.POST.get("comment", "Compartilhamento Interno").strip()
-            valid_users = request.POST.get("valid_users", "ronald").strip() or "ronald"
+            raw_name = request.POST.get("name", "").strip().lower()
+            comment = clean_samba_comment(request.POST.get("comment", ""))
             read_only = request.POST.get("read_only") == "on"
+            alvo = f"\\\\192.168.100.10\\{raw_name}"
 
-            if not name:
-                messages.error(request, "Nome de compartilhamento inválido.")
+            erro = ""
+            valid_users, err_users = parse_samba_users(request.POST.get("valid_users", "ronald"))
+            write_list, err_wl = parse_samba_users(request.POST.get("write_list", ""))
+            try:
+                quota_mb = int(request.POST.get("quota_mb") or 0)
+            except ValueError:
+                quota_mb = -1
+            atual = SambaShare.objects.filter(name=raw_name).first()
+
+            if not SAMBA_SHARE_RE.match(raw_name):
+                erro = "Nome de compartilhamento inválido (1 a 32 caracteres: a-z, 0-9, _ ou -)."
+            elif err_users or not valid_users:
+                erro = err_users or "Informe ao menos um usuário autorizado."
+            elif err_wl:
+                erro = err_wl
+            elif set(write_list) - set(valid_users):
+                erro = "Usuários com escrita precisam estar também entre os autorizados."
+            elif quota_mb != 0 and not (SAMBA_QUOTA_MIN_MB <= quota_mb <= SAMBA_QUOTA_MAX_MB):
+                erro = f"Cota deve ser 0 (sem cota) ou entre {SAMBA_QUOTA_MIN_MB} e {SAMBA_QUOTA_MAX_MB} MB."
+            elif atual and atual.quota_mb and quota_mb < atual.quota_mb:
+                erro = f"Reduzir ou remover a cota ({atual.quota_mb} MB) não é suportado com dados no lugar."
+
+            if erro:
+                log_audit(request, "SAMBA", "UPSERT_SHARE", target=alvo, status="NEGADO", details=erro)
+                messages.error(request, erro)
                 return redirect("samba")
 
-            share_path = f"/srv/samba/{name}"
-            SambaShare.objects.update_or_create(
-                name=name,
-                defaults={
-                    "path": share_path,
-                    "comment": comment,
-                    "valid_users": valid_users,
-                    "read_only": read_only,
-                    "browseable": True,
-                    "created_by": request.user.username,
-                },
-            )
-            ok, msg = apply_samba_configuration()
-            log_audit(request, "SAMBA", "UPSERT_SHARE", target=f"\\\\192.168.100.10\\{name}", status="SUCESSO" if ok else "ERRO", details=msg)
+            name = raw_name
+            with transaction.atomic():
+                SambaShare.objects.update_or_create(
+                    name=name,
+                    defaults={
+                        "path": f"/srv/samba/{name}",
+                        "comment": comment,
+                        "valid_users": ",".join(valid_users),
+                        "write_list": ",".join(write_list),
+                        "quota_mb": quota_mb,
+                        "read_only": read_only,
+                        "browseable": True,
+                        "created_by": request.user.username,
+                    },
+                )
+                ok, msg = apply_samba_configuration()
+                if not ok:
+                    transaction.set_rollback(True)
+            detalhe = (f"usuarios={','.join(valid_users)} escrita={','.join(write_list) or ('todos' if not read_only else 'ninguem')} "
+                       f"cota={quota_mb or 'sem'}MB | {msg}")
+            log_audit(request, "SAMBA", "UPSERT_SHARE", target=alvo, status="SUCESSO" if ok else "ERRO", details=detalhe)
             if ok:
                 messages.success(request, f"Compartilhamento [{name}] publicado! {msg}")
             else:
@@ -408,8 +445,15 @@ def samba_view(request):
                     messages.error(request, "O compartilhamento base 'departamentos' é protegido.")
                     return redirect("samba")
                 sh_name = sh.name
-                sh.delete()
-                ok, msg = apply_samba_configuration()
+                tinha_cota = bool(sh.quota_mb)
+                with transaction.atomic():
+                    sh.delete()
+                    ok, msg = apply_samba_configuration()
+                    if not ok:
+                        transaction.set_rollback(True)
+                if ok and tinha_cota:
+                    _, qmsg = remove_samba_quota(sh_name)
+                    msg = f"{msg} Cota desmontada; imagem arquivada (dados preservados). {qmsg}"
                 log_audit(request, "SAMBA", "DELETE_SHARE", target=sh_name, status="SUCESSO" if ok else "ERRO", details=msg)
                 if ok:
                     messages.success(request, f"Compartilhamento [{sh_name}] removido. {msg}")
@@ -429,8 +473,11 @@ def samba_view(request):
             return redirect("samba")
 
     ctx = base_context(request, "samba")
+    shares = list(SambaShare.objects.all())
+    for sh in shares:
+        sh.usage = get_share_usage(sh.path) if sh.quota_mb else None
     ctx.update({
-        "shares": SambaShare.objects.all(),
+        "shares": shares,
         "smb_users": list_samba_users(),
         "smb_status": get_samba_status(),
     })

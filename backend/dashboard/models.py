@@ -58,6 +58,10 @@ class SambaShare(models.Model):
     path = models.CharField(max_length=255)
     comment = models.CharField(max_length=160, default="Compartilhamento Corporativo")
     valid_users = models.CharField(max_length=200, default="ronald")
+    # Usuarios de valid_users que podem gravar mesmo com read_only=True
+    write_list = models.CharField(max_length=200, blank=True, default="")
+    # Cota rigida em MB (0 = sem cota); aplicada por /usr/local/sbin/n2-samba-cota
+    quota_mb = models.PositiveIntegerField(default=0)
     read_only = models.BooleanField(default=False)
     browseable = models.BooleanField(default=True)
     created_by = models.CharField(max_length=150, default="sistema")
