@@ -1,0 +1,35 @@
+T-DEP - Implantacao reproduzivel a partir do repositorio - 2026-12-04 17:24-17:29 (-03)
+Diretorio temporario no servidor (~/n2-dep-teste), venv novo, banco SQLite novo, porta 127.0.0.1:8099;
+a producao (/opt/console_n2, porta 8000) nao foi tocada. Chave secreta gerada so para o teste e descartada.
+
+== Execucao 1: git archive HEAD (aa25719) -> FALHOU
+pip install -r backend/requirements.txt: OK
+manage.py check: ModuleNotFoundError: No module named 'requests' (dashboard/services.py, linha 11)
+Causa: requirements.txt sem 'requests' e suas dependencias; estavam instaladas no venv de producao, mas fora do requirements.txt.
+Correcao: requirements.txt passou a fixar certifi 2026.11.20, charset-normalizer 3.5.3, idna 3.20,
+requests 2.34.2 e urllib3 2.8.0 (mesmas versoes do pip freeze da producao).
+
+== Execucao 2: git archive HEAD + requirements.txt corrigido -> APROVADO
+== pip install -r requirements.txt: OK em 22s
+== diferencas de dependencias (venv novo x venv de producao):
+nenhuma
+System check identified no issues (0 silenced).
+  Applying dashboard.0001_initial... OK
+  Applying dashboard.0002_samba_cota_write_list... OK
+  Applying sessions.0001_initial... OK
+Ran 13 tests in 0.019s
+OK
+GET /login/ 200
+GET / 302 /login/?next=/
+GET /dns/ 302 /login/?next=/dns/
+GET /vdi/ 302 /login/?next=/vdi/
+GET /samba/ 302 /login/?next=/samba/
+GET /nao-existe/ 404 
+== hash backend teste x /opt/console_n2:
+DIFERENTE ./requirements.txt
+32 arquivos comparados, 1 diferentes
+== producao intacta: console-n2 active, apache2 active
+== diretorio temporario removido
+(a unica diferenca era o requirements.txt, depois copiado para a producao com .bak)
+
+Comandos reproduziveis: tests/deploy-teste.sh (copiado ao servidor junto com o pacote do git archive).

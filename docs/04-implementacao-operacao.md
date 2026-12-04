@@ -91,6 +91,8 @@ reiniciar `apache2` e `console-n2` e definir `DJANGO_SECURE_COOKIES=False`.
 1. No Windows: `git status` limpo e testes ok.
 2. Copiar os arquivos alterados para `/opt/console_n2/...`, antes salvando uma cópia
    `arquivo.py.bak-AAAAMMDDHHMM` no servidor.
+   Copiar a partir de `git archive HEAD` (sempre LF), não da cópia de trabalho do Windows, que pode estar em CRLF.
+   Teste de implantação do zero em diretório temporário: `tests/deploy-teste.sh` (T-DEP).
 3. `venv/bin/python manage.py check` e `venv/bin/python manage.py test dashboard.tests`.
 4. `sudo systemctl restart console-n2.service` (liberado sem senha) e conferir
    `sudo journalctl -u console-n2.service -n 50`.

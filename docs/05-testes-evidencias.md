@@ -9,6 +9,10 @@ Evidências textuais sanitizadas (sem senhas, tokens ou chaves) ficam em `eviden
 
 | ID | Objetivo | Passos | Esperado | Resultado | AuditLog / evidência |
 |---|---|---|---|---|---|
+| T-BASE | Estado base do servidor | identificação, interfaces, serviços, portas, disco/RAM, `kea-dhcp4 -t` | serviços do projeto `active`/`enabled`, 8000 só em 127.0.0.1, Kea válido | ✔ Aprovado (04/12 17:27) | `evidencias/T-BASE-T-DNS.txt` |
+| T-DNS | Zonas direta e reversa coerentes | `named-checkconf`, `named-checkzone` nas 2 zonas, `dig` A/PTR/SOA | sintaxe OK, serial 2026120401 nas 2 zonas, A e PTR batem | ✔ Aprovado (04/12 17:27) | `evidencias/T-BASE-T-DNS.txt` |
+| T-DEP | Implantação reproduzível a partir do Git | `git archive HEAD` → diretório temporário, venv novo, `pip install -r`, `check`, `migrate`, `test`, `runserver` em 127.0.0.1:8099; comparar hashes com `/opt/console_n2` | sobe sem ajustes manuais e é igual à produção | ✔ Aprovado no 2º ciclo (1º: faltava `requests` no `requirements.txt`, corrigido) | `evidencias/T-DEP-deploy-reproduzivel.txt`; `tests/deploy-teste.sh` |
+| T-SYNC | Produção = código versionado | sha256 dos 32 arquivos de `backend/` no HEAD × `/opt/console_n2` | 32/32 iguais; `check` sem erros; HTTPS responde | ✔ Aprovado (04/12; 8 diferiam só em CRLF, alinhados) | `evidencias/T-SYNC-backend.txt` |
 | T-AUTH | Login e auditoria de autenticação | senha errada, depois certa | NEGADO e depois SUCESSO | ✔ Aprovado | 1, 2, 3, 4, 26 |
 | T-SVC | Controle de serviços pela lista fechada | parar/iniciar vsftpd, dovecot, postfix, apache2 | systemctl executado e registrado | ✔ Aprovado (id 5: vsftpd ainda não instalado, corrigido) | 5–11, 20, 21, 27, 28 |
 | T-DNS-01 | Criar registros A com validação | criar `app`, `alex`, `levi` | zona validada, `rndc reload`, `dig` responde | ✔ Aprovado | 12, 22, 29 |
@@ -16,7 +20,7 @@ Evidências textuais sanitizadas (sem senhas, tokens ou chaves) ficam em `eviden
 | T-DHCP-01 | Reservas Kea | criar e excluir `estacao-01` e `estacao-02` | `kea-dhcp4 -t` OK e Kea aplicado | ✔ Aprovado (id 13: arquivo inexistente na 1ª tentativa, corrigido) | 13, 14, 15, 23, 24 |
 | T-DHCP-02 | Conflito de IP/MAC | reservar IP já usado por outra estação | NEGADO, Kea intocado | ✔ Aprovado | 32, 33, 41, 42 |
 | T-SMB-01 | Compartilhamentos Samba | criar `projetos`, `projetos-01`, `projeto` | `testparm` OK, `smbd` recarregado | ✔ Aprovado | 16, 25, 30 |
-| T-VDI-01 | Provisionar instância | `LAB-ALUNO-01`, perfil-leve | clone em modo texto, 1 vCPU, ~956 MiB, IP 192.168.100.20, RDP 127.0.0.1:3391 | ✔ Aprovado (17–19: falhas de clone/timeout antes da imagem-base em modo texto) | 17, 18, 19, 31 |
+| T-VDI-01 | Provisionar instância | `LAB-ALUNO-01`, perfil-leve | clone em modo texto, 1 vCPU, ~956 MiB, IP 192.168.100.20, RDP 127.0.0.1:3391 | ✔ Aprovado (17–19: falhas de clone/timeout antes da imagem-base em modo texto) | 17, 18, 19, 31 ; `evidencias/T-VDI-01-rdp-login.png`, `evidencias/T-VDI-01-clone-console.png` |
 | T-VDI-02 | Cotas, capacidade e idempotência | repetir pedido, exceder cota, perfil inválido, RAM insuficiente, agente fora do ar | NEGADO **sem acionar o agente** | ✔ Aprovado | 38–40, 43, 44, 46, 47, 52–54 (45: sensor que provou que o agente não é chamado) |
 | T-SEG | RBAC | Leitor tenta escrever no DNS e no VDI; Operador tenta excluir VM | NEGADO com mensagem amigável | ✔ Aprovado | 34, 37, 48, 49 |
 | T-AUD | Auditoria completa | conferir usuário, perfil, IP, alvo e detalhe nos testes acima | todos os campos preenchidos | ✔ Aprovado | 41–54 |
@@ -50,6 +54,8 @@ Scripts de teste reproduzíveis (sem senhas no repositório): `tests/samba-acess
 | Descrição e usuários do Samba iam sem validação para o `smb.conf` (injeção de `root preexec`) | revisão de código | `clean_samba_comment` e `parse_samba_users`, mais checagem também na geração (T-SMB-SEG) |
 | Samba sem cotas, item exigido pela opção 9 | enunciado, seção 8.4 | Cota rígida por imagem ext4 em loop (`n2-samba-cota`) |
 | Migração `0001_initial.py` ausente do repositório | `git ls-files` | copiada do servidor; nova `0002` |
+| `requests` (e dependências) fora do `requirements.txt`: implantação do zero falhava no `manage.py check` | T-DEP, 1º ciclo | dependências fixadas com as versões da produção; reteste aprovado |
+| Arquivos publicados com CRLF (cópia de trabalho do Windows anterior ao `.gitattributes`) | T-SYNC: hash diferente, conteúdo igual | servidor alinhado ao `git archive HEAD`; publicar a partir do `git archive`, não da cópia de trabalho |
 
 ## Experimento Samba (desempenho sob carga)
 

@@ -1,0 +1,57 @@
+T-BASE e T-DNS - estado do servidor Debian - coletado em 2026-12-04 17:27 (-03), somente leitura
+Executado por SSH (usuario ronald). kea-dhcp4 -t via sudo -n.
+isc-dhcp-server 'not-found' e esperado: o DHCP e o Kea (ADR-002).
+
+== T-BASE: identificacao
+debian-n2
+6.12.115+deb13.1-amd64
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+2026-12-04 17:27:44 -03
+== interfaces
+enp0s3           UP             10.0.2.15/24 
+enp0s8           UP             192.168.100.10/24 
+enp0s9           UP             192.168.56.10/24 
+== servicos
+ssh                active    enabled
+named              active    enabled
+kea-dhcp4-server   active    enabled
+apache2            active    enabled
+console-n2         active    enabled
+smbd               active    enabled
+nmbd               active    enabled
+postfix            active    enabled
+dovecot            active    enabled
+vsftpd             active    enabled
+isc-dhcp-server    inactive  not-found
+== portas (escuta)
+0.0.0.0:143 0.0.0.0:22 0.0.0.0:993 [::1]:25 127.0.0.1:139 127.0.0.1:25 127.0.0.1:445 127.0.0.1:53 127.0.0.1:631 127.0.0.1:8000 127.0.0.1:953 [::]:143 [::1]:631 192.168.100.10:139 192.168.100.10:445 192.168.100.10:53 192.168.56.10:139 192.168.56.10:445 [::1]:953 *:21 [::]:22 *:443 *:80 [::]:993 
+== disco e memoria
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        28G   14G   14G  51% /
+               total        used        free      shared  buff/cache   available
+Mem:            1973         779         768           9         584        1193
+== kea config
+kea-dhcp4 -t: OK
+== T-DNS
+named-checkconf: OK
+zone "empresa.test" {
+zone "100.168.192.in-addr.arpa" {
+-- empresa.test (/etc/bind/zones/db.empresa.test)
+zone empresa.test/IN: loaded serial 2026120401
+OK
+-- 100.168.192.in-addr.arpa (/etc/bind/zones/db.192.168.100)
+zone 100.168.192.in-addr.arpa/IN: loaded serial 2026120401
+OK
+== dig
+A console.empresa.test -> 192.168.100.10 
+A ns1.empresa.test -> 192.168.100.10 
+A app.empresa.test -> 192.168.100.25 
+A alex.empresa.test -> 192.168.100.30 
+A levi.empresa.test -> 192.168.100.35 
+PTR 192.168.100.10 -> console.empresa.test. 
+PTR 192.168.100.25 -> app.empresa.test. 
+PTR 192.168.100.30 -> alex.empresa.test. 
+PTR 192.168.100.35 -> levi.empresa.test. 
+SOA empresa.test -> ns1.empresa.test. admin.empresa.test. 2026120401 3600 900 604800 300
+via 192.168.100.10: A console -> 192.168.100.10
+recursao externa (google.com) -> status: NOERROR

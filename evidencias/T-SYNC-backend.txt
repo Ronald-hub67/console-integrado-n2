@@ -1,0 +1,46 @@
+T-SYNC - Backend do repositorio (HEAD aa25719) x producao (/opt/console_n2) - coletado em 2026-12-04 17:21-17:30 (-03)
+
+== 1a comparacao (sha256, 16 primeiros digitos), 32 arquivos versionados em backend/
+views.py: identico (3784b28459422550). Demais .py, migracoes, manage.py, settings.py: identicos.
+8 arquivos diferiam SO em fim de linha (CRLF no servidor, LF no repositorio); conteudo igual apos remover \r:
+  - admin.py
+  - auditoria.html
+  - base.html
+  - dhcp.html
+  - dns.html
+  - index.html
+  - servicos.html
+  - vdi.html
+Causa: a copia de trabalho no Windows estava em CRLF (checkout anterior ao .gitattributes, core.autocrlf=true);
+as publicacoes anteriores copiaram esses arquivos. O Git os considera limpos (o indice ja esta em LF).
+
+== Acao
+backup: ~/backups/console_n2-pre-sync-20261204-172116.tgz (os 8 arquivos)
+aplicadas as versoes de 'git archive HEAD' (LF); requirements.txt atualizado depois (ver T-DEP) com .bak-AAAAMMDDHHMM
+sudo systemctl restart console-n2 -> active; apache2 active
+
+== 2a comparacao: 32/32 arquivos identicos ao HEAD (requirements.txt = versao corrigida deste commit)
+
+== Verificacoes
+manage.py check: System check identified no issues (0 silenced)
+showmigrations dashboard: [X] 0001_initial, [X] 0002_samba_cota_write_list
+manage.py test dashboard: Ran 13 tests ... OK
+
+== HTTPS a partir do Windows (sem sessao autenticada)
+GET https://192.168.56.10/login/        200
+GET https://192.168.56.10/admin/login/  200
+GET https://192.168.56.10/  302 -> /login/?next=/
+GET https://192.168.56.10/dashboard/  302 -> /login/?next=/dashboard/
+GET https://192.168.56.10/servicos/  302 -> /login/?next=/servicos/
+GET https://192.168.56.10/dns/  302 -> /login/?next=/dns/
+GET https://192.168.56.10/dhcp/  302 -> /login/?next=/dhcp/
+GET https://192.168.56.10/samba/  302 -> /login/?next=/samba/
+GET https://192.168.56.10/vdi/  302 -> /login/?next=/vdi/
+GET https://192.168.56.10/auditoria/  302 -> /login/?next=/auditoria/
+GET https://192.168.56.10/arquivos/  302 -> /login/?next=/arquivos/
+GET https://192.168.56.10/email/  302 -> /login/?next=/email/
+GET https://192.168.56.10/ssh/  302 -> /login/?next=/ssh/
+GET https://192.168.56.10/logs/  302 -> /login/?next=/logs/
+As paginas internas exigem login (302 esperado). O 200 delas com usuario autenticado nao foi coletado nesta
+verificacao automatizada (exige a senha do usuario, que nao e manipulada pelo assistente).
+Observacao: /static/admin/css/base.css -> 404 (CSS do /admin/ do Django nao e servido pelo Apache; o painel nao usa).
