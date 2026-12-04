@@ -1,0 +1,76 @@
+﻿T-VDI-04 - Estado do hipervisor apos exclusao de LAB-ALUNO-01 (coletado 2026-12-04 14:47)
+AuditLog: id 55 leitor_n2 DELETE NEGADO | id 56 operador_n2 DELETE_VM NEGADO | id 57 admin_n2 DELETE_VM SUCESSO (2026-12-04 01:27 UTC)
+Tabela VdiInstance: 0 registros
+
+== list vms
+"virtual-ubuntu" {fb6dbf79-7186-4d49-a98b-1ea64a6726e1}
+"virtual-debian" {777467d1-c799-4203-a5e7-71c666ee64cd}
+"BASE-LINUX-v1" {2d7b5e84-71a1-4ad3-abae-fe39018af4f5}
+
+== discos registrados (UUID / pai / local)
+UUID:           947ff912-4962-4364-8d04-5cfdac31ec4f
+Parent UUID:    base
+Location:       D:\VirtualBox VMs\virtual-ubuntu\virtual-ubuntu.vdi
+UUID:           d164c41d-b601-45ba-a5c6-ff431ccdb6c6
+Parent UUID:    947ff912-4962-4364-8d04-5cfdac31ec4f
+Location:       D:\VirtualBox VMs\virtual-ubuntu\Snapshots/{d164c41d-b601-45ba-a5c6-ff431ccdb6c6}.vdi
+UUID:           34d6e6fc-d875-49e2-8682-dcde54d13f12
+Parent UUID:    d164c41d-b601-45ba-a5c6-ff431ccdb6c6
+Location:       D:\VirtualBox VMs\virtual-ubuntu\Snapshots/{34d6e6fc-d875-49e2-8682-dcde54d13f12}.vdi
+UUID:           c769522b-b55f-4619-9366-25249083ea14
+Parent UUID:    34d6e6fc-d875-49e2-8682-dcde54d13f12
+Location:       D:\VirtualBox VMs\virtual-ubuntu\Snapshots/{c769522b-b55f-4619-9366-25249083ea14}.vdi
+UUID:           82a766bc-2230-4018-ba6f-9817e39ef8c6
+Parent UUID:    base
+Location:       D:\VirtualBox VMs\virtual-debian\virtual-debian.vdi
+UUID:           e950e429-4c50-4dc0-9cbe-cf114f52e8dd
+Parent UUID:    82a766bc-2230-4018-ba6f-9817e39ef8c6
+Location:       D:\VirtualBox VMs\virtual-debian\Snapshots/{e950e429-4c50-4dc0-9cbe-cf114f52e8dd}.vdi
+UUID:           56764437-aa11-4fdd-a995-f8efb41153dd
+Parent UUID:    e950e429-4c50-4dc0-9cbe-cf114f52e8dd
+Location:       D:\VirtualBox VMs\virtual-debian\Snapshots/{56764437-aa11-4fdd-a995-f8efb41153dd}.vdi
+UUID:           1015deea-c53a-417f-bafa-a0f895d64bde
+Parent UUID:    56764437-aa11-4fdd-a995-f8efb41153dd
+Location:       D:\VirtualBox VMs\virtual-debian\Snapshots/{1015deea-c53a-417f-bafa-a0f895d64bde}.vdi
+UUID:           20d6aedc-5b75-4cf8-abc5-50cbd94c9fe0
+Parent UUID:    base
+Location:       C:\Users\ronal\VirtualBox VMs\BASE-LINUX-v1\BASE-LINUX-v1.vdi
+
+== BASE-LINUX-v1
+UUID="2d7b5e84-71a1-4ad3-abae-fe39018af4f5"
+VMStateChangeTime="2026-12-02T17:53:22.000000000"
+"SATA-0-0"="C:\\Users\\ronal\\VirtualBox VMs\\BASE-LINUX-v1\\BASE-LINUX-v1.vdi"
+"SATA-ImageUUID-0-0"="20d6aedc-5b75-4cf8-abc5-50cbd94c9fe0"
+
+== virtual-debian
+UUID="777467d1-c799-4203-a5e7-71c666ee64cd"
+VMStateChangeTime="2026-12-04T17:44:47.616000000"
+"SATA-0-0"="D:\\VirtualBox VMs\\virtual-debian\\Snapshots/{1015deea-c53a-417f-bafa-a0f895d64bde}.vdi"
+"SATA-ImageUUID-0-0"="1015deea-c53a-417f-bafa-a0f895d64bde"
+SnapshotName="Snapshot 1"
+SnapshotUUID="8ae6db9c-e16f-4a1b-a079-ab8f71c5cd3b"
+SnapshotName-1="Parte2-Antes-Ajuste-Apache"
+SnapshotUUID-1="1c9ecec9-907d-44ef-9cea-bcb700010ce8"
+SnapshotName-1-1="Parte2-Servicos-Validados"
+SnapshotUUID-1-1="97c75217-7e87-499f-b7d4-945633138370"
+CurrentSnapshotName="Parte2-Servicos-Validados"
+CurrentSnapshotUUID="97c75217-7e87-499f-b7d4-945633138370"
+CurrentSnapshotNode="SnapshotName-1-1"
+
+== virtual-ubuntu
+UUID="fb6dbf79-7186-4d49-a98b-1ea64a6726e1"
+VMStateChangeTime="2026-12-03T22:07:27.000000000"
+"SATA-0-0"="D:\\VirtualBox VMs\\virtual-ubuntu\\Snapshots/{c769522b-b55f-4619-9366-25249083ea14}.vdi"
+"SATA-ImageUUID-0-0"="c769522b-b55f-4619-9366-25249083ea14"
+SnapshotName="Snapshot 1"
+SnapshotUUID="84db460e-799b-4f44-aca8-bd6d42a045d4"
+SnapshotName-1="Parte2-Antes-Ajuste-Apache"
+SnapshotUUID-1="fb9b9b21-bce5-4168-a6e9-92f3e9d7d114"
+SnapshotName-1-1="Parte2-Cliente-Validado"
+SnapshotUUID-1-1="38f4ae8f-aef5-47cd-8199-30737cb03490"
+CurrentSnapshotName="Parte2-Cliente-Validado"
+CurrentSnapshotUUID="38f4ae8f-aef5-47cd-8199-30737cb03490"
+CurrentSnapshotNode="SnapshotName-1-1"
+
+== busca por arquivos LAB-ALUNO* em C:\Users\ronal\VirtualBox VMs e D:\VirtualBox VMs
+nenhum arquivo encontrado

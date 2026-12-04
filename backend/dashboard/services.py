@@ -17,10 +17,14 @@ from .models import AuditLog, DnsRecord, DhcpReservation, SambaShare, VdiInstanc
 def get_client_ip(request):
     if not request:
         return "127.0.0.1"
+    remote = request.META.get("REMOTE_ADDR", "127.0.0.1")
     xff = request.META.get("HTTP_X_FORWARDED_FOR")
-    if xff:
-        return xff.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "127.0.0.1")
+    # So confia no X-Forwarded-For quando a requisicao veio do proxy local (Apache).
+    # O Apache acrescenta o IP real do cliente no FIM da lista; valores anteriores
+    # podem ter sido enviados pelo proprio cliente e nao sao confiaveis.
+    if xff and remote in {"127.0.0.1", "::1"}:
+        return xff.split(",")[-1].strip()
+    return remote
 
 
 def get_role_label(user):
@@ -71,7 +75,7 @@ def get_system_metrics():
 
 
 MANAGED_SERVICES = [
-    {"id": "apache2", "name": "Apache (HTTP)", "port": "80 / 8000", "service_name": "apache2", "category": "Parte 1"},
+    {"id": "apache2", "name": "Apache (HTTP/HTTPS)", "port": "80 / 443", "service_name": "apache2", "category": "Parte 1"},
     {"id": "vsftpd", "name": "vsftpd (FTP)", "port": "21", "service_name": "vsftpd", "category": "Parte 1"},
     {"id": "postfix", "name": "Postfix (SMTP)", "port": "25", "service_name": "postfix", "category": "Parte 1"},
     {"id": "dovecot", "name": "Dovecot (IMAP)", "port": "143", "service_name": "dovecot", "category": "Parte 1"},
@@ -185,10 +189,37 @@ def _write_root_file(path: str, content: str):
     )
 
 
+SERIAL_RE = re.compile(r"(\d{10})\s*;\s*Serial")
+
+
+def next_dns_serial(*zone_contents: str) -> int:
+    """Serial no formato AAAAMMDDNN, sempre maior que o publicado.
+
+    Toda publicacao (inclusao, alteracao ou exclusao de registro) gera um
+    serial novo, mesmo com varias alteracoes no mesmo dia ou na mesma hora.
+    """
+    base = int(datetime.now().strftime("%Y%m%d") + "00")
+    current = 0
+    for content in zone_contents:
+        match = SERIAL_RE.search(content or "")
+        if match:
+            current = max(current, int(match.group(1)))
+    return max(base, current + 1)
+
+
 def apply_bind9_configuration():
     ensure_default_dns_records()
     records = list(DnsRecord.objects.all().order_by("hostname"))
-    serial = datetime.now().strftime("%Y%m%d%H")
+
+    fwd_path = "/etc/bind/zones/db.empresa.test"
+    rev_path = "/etc/bind/zones/db.192.168.100"
+
+    old_fwd = open(fwd_path, "r", encoding="utf-8").read() if os.path.exists(fwd_path) else ""
+    old_rev = open(rev_path, "r", encoding="utf-8").read() if os.path.exists(rev_path) else ""
+
+    old_match = SERIAL_RE.search(old_fwd)
+    old_serial = old_match.group(1) if old_match else "nenhum"
+    serial = next_dns_serial(old_fwd, old_rev)
 
     forward_lines = [
         "$TTL    3600",
@@ -232,13 +263,13 @@ def apply_bind9_configuration():
     for octet in sorted(ptr_map.keys(), key=lambda x: int(x)):
         reverse_lines.append(f"{octet:<7} IN      PTR     {ptr_map[octet]}")
 
-    fwd_path = "/etc/bind/zones/db.empresa.test"
-    rev_path = "/etc/bind/zones/db.192.168.100"
-
-    old_fwd = open(fwd_path, "r", encoding="utf-8").read() if os.path.exists(fwd_path) else ""
-    old_rev = open(rev_path, "r", encoding="utf-8").read() if os.path.exists(rev_path) else ""
-
     try:
+        # Backup da versao publicada antes de sobrescrever (rollback manual)
+        if old_fwd:
+            _write_root_file(fwd_path + ".bak", old_fwd)
+        if old_rev:
+            _write_root_file(rev_path + ".bak", old_rev)
+
         _write_root_file(fwd_path, "\n".join(forward_lines) + "\n")
         _write_root_file(rev_path, "\n".join(reverse_lines) + "\n")
 
@@ -268,7 +299,7 @@ def apply_bind9_configuration():
         if rel.returncode != 0:
             subprocess.run(["sudo", "/usr/bin/systemctl", "reload", "bind9"], check=True, timeout=8)
 
-        return True, f"Zonas DNS validadas e recarregadas (Serial {serial})."
+        return True, f"Zonas DNS validadas e recarregadas (Serial {old_serial} -> {serial})."
     except Exception as exc:
         if old_fwd:
             _write_root_file(fwd_path, old_fwd)

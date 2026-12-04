@@ -18,10 +18,18 @@ Sistema web centralizado desenvolvido para administração, monitoramento e audi
 * [03. Arquitetura, Contratos de API e Dados](docs/03-arquitetura-api-dados.md)
 * [04. Implementação, Implantação e Manual Operacional](docs/04-implementacao-operacao.md)
 * [05. Plano de Testes, Experimento Samba e Evidências](docs/05-testes-evidencias.md)
+* [06. Limitações Conhecidas](docs/06-limitacoes.md)
+* [07. Roteiro da Apresentação (10 min)](docs/07-roteiro-apresentacao.md)
 * [ADRs (Decisões Arquiteturais)](docs/adr/)
+* Evidências sanitizadas: [`evidencias/`](evidencias/)
+* Infraestrutura versionada (sem segredos): [`infra/`](infra/) — vhost HTTPS, drop-in systemd e script de ajustes root
 
 ## Responsável, Versão e Limitações
 
 * **Autor:** Ronald Quaresma Duarte (Engenharia de Software — IFCE Campus Acopiara)
 * **Versão:** `entrega-final-n2`
-* **Limitações Conhecidas:** O protótipo opera em host único com limite de concorrência ajustado à memória física disponível (8 GB RAM); não implementa alta disponibilidade multi-host nem migração a quente de VMs.
+* **Limitações Conhecidas:** O protótipo opera em host único com limite de concorrência ajustado à memória física disponível (8 GB RAM); não implementa alta disponibilidade multi-host nem migração a quente de VMs. Lista completa em [docs/06](docs/06-limitacoes.md).
+
+## Acesso
+
+Painel: `https://192.168.56.10/` (host-only) ou `https://console.empresa.test/` (rede interna). O certificado é autoassinado.

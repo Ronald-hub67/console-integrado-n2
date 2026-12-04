@@ -1,0 +1,14 @@
+# 06. Limitações Conhecidas
+
+| # | Limitação | Impacto | Mitigação atual / caminho futuro |
+|---|---|---|---|
+| L1 | **VRDE (RDP do VirtualBox) sem senha** na porta 3391 das instâncias VDI | Quem alcança a porta vê a tela da VM | O acesso foi testado em `127.0.0.1:3391` (T-VDI-01), mas o agente não fixa o endereço, e o VirtualBox, por padrão, escuta em todas as interfaces do host. Fica dependendo do firewall do Windows. Correção recomendada: no `modifyvm` do agente, acrescentar `--vrdeproperty TCP/Address=127.0.0.1` e `--vrdeauthtype external` com senha por instância (não aplicado: não foi possível testar um novo clone por falta de RAM) |
+| L2 | **Hostname e IP herdados pelo clone**: `LAB-ALUNO-01` sobe com o hostname da `BASE-LINUX-v1` e pegou `192.168.100.20` (configuração da base) | Dois clones simultâneos podem colidir no mesmo IP | O agente gera um MAC novo (`--macaddress1 auto`). Futuro: base com DHCP puro + `cloud-init`/script de primeiro boot que define o hostname a partir do `/LabVDI/Owner` |
+| L3 | **GNOME inviável com 1 GiB**: o perfil-leve (1 vCPU / 1 GiB) não comporta desktop gráfico completo | VDI entregue em modo texto (`multi-user.target`) | Perfil-padrão (1,5 GiB) existe, mas costuma ser negado por RAM do host (T-VDI-02, ids 52 e 54). Futuro: XFCE/LXQt na base |
+| L4 | **Windows como terminal RDP** (seção 8.3 do enunciado): o acesso à VDI é feito pelo cliente RDP do próprio host físico (`mstsc` → `127.0.0.1:3391`) | Não há gateway RDP na rede do laboratório | Aceito pela seção 8.3. Futuro: Guacamole ou gateway RDP com autenticação |
+| L5 | Host único com 7,8 GB de RAM (normalmente < 1,5 GB livres com a Debian ligada) | Cabe uma instância perfil-leve por vez na prática | Cota por usuário (1) e total (2), mais a checagem de RAM antes de clonar |
+| L6 | Certificado TLS autoassinado | Aviso no navegador; sem HSTS | Distribuir o `.crt` aos clientes ou usar uma CA interna |
+| L7 | Django servido por `runserver` (servidor de desenvolvimento) atrás do Apache | Não indicado para carga real | Apenas `127.0.0.1`; futuro: gunicorn + `mod_proxy` |
+| L8 | Regras NOPASSWD amplas no sudoers (`journalctl`, `tail`, `hostnamectl` sem restringir argumentos; `tee` em arquivos de configuração) | Se a conta `ronald` for comprometida, isso equivale a acesso root | Arquivos com 0440 e `visudo -c` (T-SUDO). Futuro: restringir argumentos (`journalctl -n 40 --no-pager`, `hostnamectl set-hostname *`) e remover `tail`, que o console não usa |
+| L9 | Experimento de desempenho do Samba sob carga concorrente sem medições registradas | Incremento 4 sem resultado quantitativo | Executar `smbclient` concorrente a partir do Ubuntu e registrar vazão e latência em `evidencias/` |
+| L10 | O agente VDI precisa ser iniciado manualmente no Windows | Sem agente, o VDI recusa pedidos (fail-closed, AuditLog 53) | Futuro: agendar como tarefa do Windows ou serviço (NSSM) |

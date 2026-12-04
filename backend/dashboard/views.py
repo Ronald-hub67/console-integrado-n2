@@ -218,16 +218,20 @@ def dns_view(request):
                 messages.error(request, "Tipo de registro inválido.")
                 return redirect("dns")
 
-            DnsRecord.objects.update_or_create(
-                hostname=hostname,
-                defaults={
-                    "record_type": record_type,
-                    "target_value": target_value,
-                    "create_ptr": create_ptr,
-                    "created_by": request.user.username,
-                },
-            )
-            ok, msg = apply_bind9_configuration()
+            # Banco e zonas andam juntos: se a publicacao falhar, desfaz o registro
+            with transaction.atomic():
+                DnsRecord.objects.update_or_create(
+                    hostname=hostname,
+                    defaults={
+                        "record_type": record_type,
+                        "target_value": target_value,
+                        "create_ptr": create_ptr,
+                        "created_by": request.user.username,
+                    },
+                )
+                ok, msg = apply_bind9_configuration()
+                if not ok:
+                    transaction.set_rollback(True)
             log_audit(request, "DNS", "UPSERT_RECORD", target=f"{hostname}.empresa.test", status="SUCESSO" if ok else "ERRO", details=f"{record_type} -> {target_value} | {msg}")
             if ok:
                 messages.success(request, f"Registro {hostname}.empresa.test salvo! {msg}")
@@ -243,13 +247,16 @@ def dns_view(request):
                     messages.error(request, "Registros críticos (ns1, console) são protegidos contra exclusão.")
                     return redirect("dns")
                 fqdn = f"{rec.hostname}.empresa.test"
-                rec.delete()
-                ok, msg = apply_bind9_configuration()
+                with transaction.atomic():
+                    rec.delete()
+                    ok, msg = apply_bind9_configuration()
+                    if not ok:
+                        transaction.set_rollback(True)
                 log_audit(request, "DNS", "DELETE_RECORD", target=fqdn, status="SUCESSO" if ok else "ERRO", details=msg)
                 if ok:
                     messages.success(request, f"Registro {fqdn} removido. {msg}")
                 else:
-                    messages.error(request, f"Erro ao recarregar BIND 9: {msg}")
+                    messages.error(request, f"Erro ao recarregar BIND 9 (registro mantido, zonas restauradas): {msg}")
             return redirect("dns")
 
     ctx = base_context(request, "dns")

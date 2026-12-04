@@ -12,8 +12,16 @@ if env_file.exists():
             k, v = line.split("=", 1)
             os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "django-insecure-%4z-_m+7@ngr46j69=)l4b4-vkkw=ckix6e+01gwq%g6yg4zgx")
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"
+
+# A chave de producao vem do .env (fora do Git). Sem ela, so sobe em modo DEBUG.
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if not DEBUG:
+        from django.core.exceptions import ImproperlyConfigured
+
+        raise ImproperlyConfigured("Defina DJANGO_SECRET_KEY no .env quando DJANGO_DEBUG=False.")
+    SECRET_KEY = "django-insecure-somente-desenvolvimento-local"
 
 ALLOWED_HOSTS = [
     "192.168.100.10",
@@ -87,6 +95,22 @@ STATIC_URL = "static/"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
+
+# HTTPS no Apache (443) como proxy reverso para 127.0.0.1:8000.
+# O Apache sempre sobrescreve X-Forwarded-Proto; o Django escuta so em localhost,
+# entao o cabecalho nao pode ser forjado por clientes da rede.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+CSRF_TRUSTED_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "DJANGO_CSRF_TRUSTED_ORIGINS",
+        "https://console.empresa.test,https://192.168.56.10,https://192.168.100.10",
+    ).split(",")
+    if o.strip()
+]
+_secure_cookies = os.getenv("DJANGO_SECURE_COOKIES", "False").lower() == "true"
+SESSION_COOKIE_SECURE = _secure_cookies
+CSRF_COOKIE_SECURE = _secure_cookies
 
 # Configuracao do Agente VDI (Rede Host-Only)
 VDI_AGENT_URL = os.getenv("VDI_AGENT_URL", "http://192.168.56.1:8765")

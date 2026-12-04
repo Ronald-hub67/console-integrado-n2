@@ -1,0 +1,18 @@
+T-DNS-SERIAL - Serial do SOA incrementa em toda publicacao, inclusive exclusao
+Coletado em 2026-12-04 14:50 (servidor debian-n2), fluxo real da view /dns/ como admin_n2.
+
+ANTES serial arquivo 2026120321 | SOA ns1.empresa.test. admin.empresa.test. 2026120321 3600 900 604800 300
+APOS INCLUSAO 2026120400 | SOA ns1.empresa.test. admin.empresa.test. 2026120400 3600 900 604800 300 | dig A: 192.168.100.61
+APOS EXCLUSAO 2026120401 | SOA ns1.empresa.test. admin.empresa.test. 2026120401 3600 900 604800 300 | dig A: ''
+CHECKZONE empresa.test 0 zone empresa.test/IN: loaded serial 2026120401 / OK
+CHECKZONE 100.168.192.in-addr.arpa 0 zone 100.168.192.in-addr.arpa/IN: loaded serial 2026120401 / OK
+AUD 58 admin_n2 UPSERT_RECORD teste-serial.empresa.test SUCESSO A -> 192.168.100.61 | Zonas DNS validadas e recarregadas (Serial 2026120321 -> 2026120400).
+AUD 59 admin_n2 DELETE_RECORD teste-serial.empresa.test SUCESSO Zonas DNS validadas e recarregadas (Serial 2026120400 -> 2026120401).
+
+Backups gerados antes da publicacao (versao anterior):
+-rw-r--r-- 1 root bind 551 Dec  4 14:50 /etc/bind/zones/db.192.168.100.bak
+-rw-r--r-- 1 root bind 891 Dec  4 14:50 /etc/bind/zones/db.empresa.test.bak
+
+Defeito anterior: serial = strftime("%Y%m%d%H"); AuditLog 50 (inclusao) e 51 (exclusao) na mesma hora
+publicaram o mesmo serial 2026120321, e secundarios/caches nao perceberiam a exclusao.
+Testes unitarios: dashboard.tests.DnsSerialTests (5 testes, OK no servidor).

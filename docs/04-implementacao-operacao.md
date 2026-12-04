@@ -1,6 +1,7 @@
 # 04. Implementação, Implantação e Manual Operacional
 
-*(Em preenchimento)*
+Este documento é o manual de operação do console: como subir o ambiente, publicar uma versão,
+voltar atrás e onde ficam os registros.
 
 ## Perfis de acesso (RBAC)
 
@@ -49,6 +50,59 @@ venv/bin/python manage.py changepassword operador_n2
   `Environment=DJANGO_DEBUG`, então vale o valor do `.env`). Com isso, erros e URLs inexistentes
   não exibem traceback.
 * Segredos (`DJANGO_SECRET_KEY`, `VDI_AGENT_TOKEN`) ficam apenas no `.env` do servidor, fora do Git.
-  O valor `django-insecure-...` em `settings.py` é só um fallback de desenvolvimento; em produção
-  o `.env` deve definir `DJANGO_SECRET_KEY` (gerar com
+  Desde a entrega final, `settings.py` **não sobe** com `DJANGO_DEBUG=False` sem `DJANGO_SECRET_KEY`
+  (a antiga chave fixa de desenvolvimento ficou só no histórico do Git e não é usada no servidor). Gerar com
   `venv/bin/python -c "from django.core.management.utils import get_random_secret_key as g; print(g())"`).
+* `DJANGO_SECURE_COOKIES=True` no `.env`: cookies de sessão e CSRF só trafegam por HTTPS.
+* `DJANGO_CSRF_TRUSTED_ORIGINS` (opcional): por padrão `https://console.empresa.test`,
+  `https://192.168.56.10` e `https://192.168.100.10`.
+
+## HTTPS (Apache como proxy reverso)
+
+| Item | Local |
+|---|---|
+| Vhost 443 e redirecionamento 80→443 de `console.empresa.test` | `infra/apache/console-n2-ssl.conf` → `/etc/apache2/sites-available/` |
+| Django só em `127.0.0.1:8000` | `infra/systemd/console-n2.service.d/localhost.conf` → `/etc/systemd/system/console-n2.service.d/` |
+| Certificado (público) | `/etc/ssl/certs/console-n2.crt`: autoassinado, 365 dias, SAN `console.empresa.test`, `192.168.56.10`, `192.168.100.10` |
+| Chave privada | `/etc/ssl/private/console-n2.key` (root, 0600). **Nunca copiar para o repositório** (`*.key`, `*.crt` e `*.pem` estão no `.gitignore`) |
+| Instalação | `sudo bash ~/n2-deploy/n2-root-setup.sh` (cópia de `infra/scripts/n2-root-setup.sh`) |
+
+O Apache sempre sobrescreve `X-Forwarded-Proto`, e o Django usa `SECURE_PROXY_SSL_HEADER`. Isso só é
+seguro porque a porta 8000 não aceita conexões de fora. O site da Parte 1 continua em `http://` na porta 80.
+O navegador mostra um aviso porque o certificado é autoassinado. Não foi ativado HSTS de propósito,
+para não travar os navegadores do laboratório num certificado de teste.
+
+Para voltar ao modo anterior: `sudo a2dissite console-n2-ssl`,
+`sudo rm /etc/systemd/system/console-n2.service.d/localhost.conf`, `sudo systemctl daemon-reload`,
+reiniciar `apache2` e `console-n2` e definir `DJANGO_SECURE_COOKIES=False`.
+
+## Subir o ambiente (ordem)
+
+1. No Windows, conferir RAM livre (Gerenciador de Tarefas). A Debian usa 2 GB, e cada instância VDI usa 1 GiB.
+2. Ligar a Debian sem janela:
+   `& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" startvm virtual-debian --type headless`
+3. Subir o agente VDI no Windows: em `host-agent\`, `.venv\Scripts\python.exe agent.py`
+   (o token fica em `host-agent\.env`, fora do Git). Testar: `http://192.168.56.1:8765/health`.
+4. Abrir `https://192.168.56.10/` (ou `https://console.empresa.test/` a partir da rede interna).
+5. Opcional: ligar `virtual-ubuntu` como cliente de DHCP, DNS e SMB.
+
+## Publicar uma nova versão do código
+
+1. No Windows: `git status` limpo e testes ok.
+2. Copiar os arquivos alterados para `/opt/console_n2/...`, antes salvando uma cópia
+   `arquivo.py.bak-AAAAMMDDHHMM` no servidor.
+3. `venv/bin/python manage.py check` e `venv/bin/python manage.py test dashboard.tests`.
+4. `sudo systemctl restart console-n2.service` (liberado sem senha) e conferir
+   `sudo journalctl -u console-n2.service -n 50`.
+5. Se der problema, voltar o `.bak` e reiniciar de novo.
+
+## Onde olhar quando algo falha
+
+| Sintoma | Verificar |
+|---|---|
+| Painel não abre | `systemctl status apache2 console-n2`; `/var/log/apache2/console-n2-ssl-error.log` |
+| 403 CSRF no login | acessar por um endereço que esteja em `CSRF_TRUSTED_ORIGINS`, sempre com `https://` |
+| VDI "Agente indisponível" | agente rodando no Windows? `http://192.168.56.1:8765/health` |
+| VDI "RAM insuficiente" | proteção esperada (T-VDI-02): liberar memória no host |
+| DNS não atualiza | `/etc/bind/zones/*.bak` tem a versão anterior; `named-checkzone empresa.test /etc/bind/zones/db.empresa.test` |
+| Quem fez o quê | `/auditoria/` no painel (tabela `AuditLog`) |
