@@ -7,6 +7,7 @@ import subprocess
 from email.mime.text import MIMEText
 
 from django.contrib import messages
+from django.db import IntegrityError, transaction
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404, JsonResponse
@@ -76,6 +77,10 @@ def check_is_admin(user):
 
 def check_can_write(user):
     return get_user_role(user) in ["Administrador", "Operador"]
+
+
+# RAM exigida por perfil (igual a ALLOWED_PROFILES do host-agent).
+VDI_PROFILE_RAM_MB = {"perfil-leve": 1024, "perfil-padrao": 1536}
 
 
 def base_context(request, active_menu=""):
@@ -288,15 +293,34 @@ def dhcp_view(request):
                 messages.error(request, f"IP inválido: {e}")
                 return redirect("dhcp")
 
-            DhcpReservation.objects.update_or_create(
-                mac_address=mac_raw,
-                defaults={
-                    "hostname": hostname,
-                    "ip_address": ip_str,
-                    "description": desc,
-                    "created_by": request.user.username,
-                },
-            )
+            # T-DHCP-02: valida conflitos ANTES de gravar e ANTES de tocar no Kea.
+            alvo = f"{hostname} ({mac_raw} -> {ip_str})"
+            conflito_ip = DhcpReservation.objects.filter(ip_address=ip_str).exclude(mac_address=mac_raw).first()
+            conflito_mac = DhcpReservation.objects.filter(mac_address=mac_raw).exclude(ip_address=ip_str).first()
+            if conflito_ip or conflito_mac:
+                if conflito_ip:
+                    motivo = f"IP {ip_str} já está reservado para {conflito_ip.hostname} ({conflito_ip.mac_address})."
+                else:
+                    motivo = f"MAC {mac_raw} já possui reserva para {conflito_mac.ip_address} ({conflito_mac.hostname}). Exclua a reserva antiga antes."
+                log_audit(request, "DHCP", "UPSERT_RESERVATION", target=alvo, status="NEGADO", details=f"Conflito: {motivo} Kea não foi alterado.")
+                messages.error(request, f"Reserva recusada: {motivo}")
+                return redirect("dhcp")
+
+            try:
+                with transaction.atomic():
+                    DhcpReservation.objects.update_or_create(
+                        mac_address=mac_raw,
+                        defaults={
+                            "hostname": hostname,
+                            "ip_address": ip_str,
+                            "description": desc,
+                            "created_by": request.user.username,
+                        },
+                    )
+            except IntegrityError:
+                log_audit(request, "DHCP", "UPSERT_RESERVATION", target=alvo, status="NEGADO", details="Conflito de IP/MAC detectado pelo banco. Kea não foi alterado.")
+                messages.error(request, "Reserva recusada: IP ou MAC já utilizado por outra reserva.")
+                return redirect("dhcp")
             ok, msg = apply_kea_configuration()
             log_audit(request, "DHCP", "UPSERT_RESERVATION", target=f"{hostname} ({mac_raw} -> {ip_str})", status="SUCESSO" if ok else "ERRO", details=msg)
             if ok:
@@ -362,7 +386,7 @@ def samba_view(request):
                 },
             )
             ok, msg = apply_samba_configuration()
-            log_audit(request, "SAMBA", "UPSERT_SHARE", target=f"\\192.168.100.10\{name}", status="SUCESSO" if ok else "ERRO", details=msg)
+            log_audit(request, "SAMBA", "UPSERT_SHARE", target=f"\\\\192.168.100.10\\{name}", status="SUCESSO" if ok else "ERRO", details=msg)
             if ok:
                 messages.success(request, f"Compartilhamento [{name}] publicado! {msg}")
             else:
@@ -422,26 +446,67 @@ def vdi_view(request):
             instance_name = suffix if suffix.startswith("LAB-") else f"LAB-{suffix}"
             owner = request.POST.get("owner", "").strip() or request.user.username
             profile = request.POST.get("profile", "perfil-leve")
-            rdp_port = get_next_rdp_port()
+
+            # T-VDI-02: cotas e capacidade validadas ANTES de acionar o agente (ADR-003).
+            ram_perfil = VDI_PROFILE_RAM_MB.get(profile)
+            max_por_usuario = int(os.getenv("VDI_MAX_POR_USUARIO", "1"))
+            max_total = int(os.getenv("VDI_MAX_INSTANCIAS", "2"))
+            motivo = None
+            if ram_perfil is None:
+                motivo = f"Perfil '{profile}' não é permitido."
+            elif not re.match(r"^LAB-[A-Z0-9_-]{2,32}$", instance_name):
+                motivo = "Nome de instância inválido. Use o formato LAB-NOME (ex.: LAB-ALUNO-02)."
+            elif VdiInstance.objects.filter(instance_name=instance_name).exists():
+                motivo = f"A instância {instance_name} já existe. Pedido repetido ignorado, nada foi duplicado."
+            elif VdiInstance.objects.filter(owner=owner).count() >= max_por_usuario:
+                motivo = f"Cota atingida: {owner} já possui {max_por_usuario} instância(s) VDI."
+            elif VdiInstance.objects.count() >= max_total:
+                motivo = f"Capacidade do laboratório atingida ({max_total} instâncias)."
+            else:
+                inv_ok, inv = vdi_inventory()
+                if not inv_ok:
+                    # Fail-closed: sem inventário não há como validar a RAM do host.
+                    motivo = "Agente VDI indisponível: não foi possível conferir a capacidade do host."
+                else:
+                    livre = inv.get("host", {}).get("ram_available_mb", 0)
+                    nomes = {v.get("name", "").upper() for v in inv.get("vms", [])}
+                    if instance_name in nomes:
+                        motivo = f"A VM {instance_name} já existe no VirtualBox. Pedido repetido ignorado."
+                    elif livre < ram_perfil:
+                        motivo = f"RAM insuficiente no host: {livre} MB disponíveis e o perfil exige {ram_perfil} MB."
+            if motivo:
+                log_audit(request, "VDI", "PROVISION_VM", target=instance_name, status="NEGADO", details=f"{motivo} Agente não foi acionado.")
+                messages.error(request, f"Provisionamento recusado: {motivo}")
+                return redirect("vdi")
+
+            # Reserva transacional: o registro existe antes da clonagem, então um clique duplo não duplica a VM.
+            try:
+                with transaction.atomic():
+                    rdp_port = get_next_rdp_port()
+                    reserva = VdiInstance.objects.create(
+                        instance_name=instance_name,
+                        owner=owner,
+                        profile=profile,
+                        rdp_port=rdp_port,
+                        status="PROVISIONING",
+                        created_by=request.user.username,
+                    )
+            except IntegrityError:
+                log_audit(request, "VDI", "PROVISION_VM", target=instance_name, status="NEGADO", details="Reserva concorrente detectada. Agente não foi acionado.")
+                messages.error(request, f"Provisionamento recusado: {instance_name} já está sendo provisionada.")
+                return redirect("vdi")
 
             ok, data = vdi_provision(instance_name, owner, profile, rdp_port)
             if ok:
                 vm_info = data.get("vm", {})
-                VdiInstance.objects.update_or_create(
-                    instance_name=instance_name,
-                    defaults={
-                        "owner": owner,
-                        "profile": profile,
-                        "rdp_port": rdp_port,
-                        "status": vm_info.get("state", "running").upper(),
-                        "uuid": vm_info.get("uuid", ""),
-                        "created_by": request.user.username,
-                    },
-                )
+                reserva.status = vm_info.get("state", "running").upper()
+                reserva.uuid = vm_info.get("uuid", "") or ""
+                reserva.save(update_fields=["status", "uuid"])
                 msg = f"Instância {instance_name} provisionada e iniciada (RDP porta {rdp_port})."
                 log_audit(request, "VDI", "PROVISION_VM", target=instance_name, status="SUCESSO", details=msg)
                 messages.success(request, msg)
             else:
+                reserva.delete()
                 log_audit(request, "VDI", "PROVISION_VM", target=instance_name, status="ERRO", details=str(data))
                 messages.error(request, f"Falha ao provisionar VDI: {data}")
             return redirect("vdi")

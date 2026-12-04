@@ -67,7 +67,7 @@ class SambaShare(models.Model):
         ordering = ["name"]
 
     def __str__(self):
-        return f"\\192.168.100.10\{self.name}"
+        return f"\\\\192.168.100.10\\{self.name}"
 
 
 class VdiInstance(models.Model):
