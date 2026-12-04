@@ -1,0 +1,45 @@
+T-SUDO e T-HTTPS - coletado em 2026-12-04 15:16 (script infra/scripts/n2-root-setup.sh executado pelo aluno com sudo)
+
+== T-SUDO: /etc/sudoers.d (visudo -c executado pelo script sem erros)
+-r--r----- 1 root root  717 Dec  2 14:46 console_n2
+-r--r----- 1 root root  236 Dec  3 21:14 console-n2-deploy
+-r--r----- 1 root root   58 Dec  4 15:14 console_n2_samba_cota
+-r--r----- 1 root root   48 Nov  8 15:50 hostnamectl
+-r--r----- 1 root root   47 Nov  8 15:57 journalctl_logs
+-r--r----- 1 root root 1068 Apr 11  2026 README
+-r--r----- 1 root root   41 Nov  8 15:54 tail_logs
+
+== T-HTTPS: portas
+LISTEN 0      10          127.0.0.1:8000      0.0.0.0:*   
+LISTEN 0      511                 *:443             *:*   
+LISTEN 0      511                 *:80              *:*   
+
+== certificado (publico)
+subject=C=BR, O=Projeto N2, CN=console.empresa.test
+notAfter=Dec  4 18:14:44 2027 GMT
+X509v3 Subject Alternative Name: 
+    DNS:console.empresa.test, IP Address:192.168.56.10, IP Address:192.168.100.10
+sha256 Fingerprint=DE:35:D1:E7:32:42:63:9D:E4:13:86:56:FC:1B:F9:CC:EA:B0:26:E2:0A:2F:B6:CB:EE:23:6B:22:BC:29:B7:D6
+chave privada: /etc/ssl/private/console-n2.key (leitura negada ao usuario ronald):
+ls: cannot access '/etc/ssl/private/console-n2.key': Permission denied
+
+== vhosts ativos
+000-default.conf
+console-n2-ssl.conf
+
+== testes a partir do Windows (192.168.56.1)
+== porta 8000 a partir do Windows
+8000: recusada -> ConnectionRefusedError
+== certificado apresentado
+TLS: TLSv1.3 TLS_AES_256_GCM_SHA384
+GET /login/: 200
+cookie csrftoken: secure=True
+POST /login/ (senha errada, CSRF valido): 200 -> pagina de login com erro, sem 403 CSRF
+POST sem token CSRF: 403 (esperado 403)
+
+== redirecionamento e site da Parte 1 (no servidor)
+80 Host console.empresa.test -> 301 https://console.empresa.test/
+80 site padrao -> 200
+
+== AuditLog do login via HTTPS (IP real do cliente atras do proxy)
+AUD 65 teste_https LOGIN 192.168.56.1 NEGADO Credenciais invalidas.

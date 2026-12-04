@@ -96,6 +96,15 @@ reiniciar `apache2` e `console-n2` e definir `DJANGO_SECURE_COOKIES=False`.
    `sudo journalctl -u console-n2.service -n 50`.
 5. Se der problema, voltar o `.bak` e reiniciar de novo.
 
+## Samba (serviço exclusivo)
+
+* Criar/alterar pasta: `/samba/` → nome, usuários autorizados, quem grava, somente leitura, cota (MB).
+* Credencial SMB: `/samba/` → usuário Linux existente + senha (vai direto para o `smbpasswd`, nunca para o banco ou o log).
+* Ampliar cota: salvar de novo com um valor maior (online). Reduzir é recusado.
+* Remover pasta com cota: a imagem vira `/srv/samba-cotas/<nome>.img.removido-<data>` (dados preservados).
+* Helper root: `/usr/local/sbin/n2-samba-cota {aplicar|status|remover}` (cópia versionada em `infra/scripts/`).
+* Usuários técnicos de teste: `n2smb_rw` e `n2smb_ro` (sem login no sistema); as senhas SMB são definidas pelo painel e não ficam versionadas.
+
 ## Onde olhar quando algo falha
 
 | Sintoma | Verificar |
@@ -105,4 +114,6 @@ reiniciar `apache2` e `console-n2` e definir `DJANGO_SECURE_COOKIES=False`.
 | VDI "Agente indisponível" | agente rodando no Windows? `http://192.168.56.1:8765/health` |
 | VDI "RAM insuficiente" | proteção esperada (T-VDI-02): liberar memória no host |
 | DNS não atualiza | `/etc/bind/zones/*.bak` tem a versão anterior; `named-checkzone empresa.test /etc/bind/zones/db.empresa.test` |
+| Samba: "Espaço insuficiente" | cota cheia: ver uso em `/samba/` ou `n2-samba-cota status <nome>`; ampliar pelo painel |
+| Samba: erro 67 logo após reiniciar | cache do cliente Windows: aguardar ~30 s |
 | Quem fez o quê | `/auditoria/` no painel (tabela `AuditLog`) |

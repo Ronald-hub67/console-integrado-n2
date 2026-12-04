@@ -21,8 +21,11 @@ Evidências textuais sanitizadas (sem senhas, tokens ou chaves) ficam em `eviden
 | T-SEG | RBAC | Leitor tenta escrever no DNS e no VDI; Operador tenta excluir VM | NEGADO com mensagem amigável | ✔ Aprovado | 34, 37, 48, 49 |
 | T-AUD | Auditoria completa | conferir usuário, perfil, IP, alvo e detalhe nos testes acima | todos os campos preenchidos | ✔ Aprovado | 41–54 |
 | T-VDI-04 | Excluir instância pelo console | Leitor e Operador tentam; Administrador exclui | 2× NEGADO, 1× SUCESSO; VM e discos removidos; base e VMs de infraestrutura intactas | ✔ Aprovado (03/12 22:27) | 55, 56, 57; `evidencias/T-VDI-04-estado-pos-exclusao.txt` |
-| T-SUDO | Permissões do sudoers | `chmod 440` em `hostnamectl`, `journalctl_logs`, `tail_logs`; `visudo -c` | `-r--r----- root root`, sintaxe OK | ⏳ ver seção T-SUDO | `evidencias/T-SUDO-HTTPS.txt` |
-| T-HTTPS | Painel por HTTPS | abrir `https://192.168.56.10/login/`; testar 8000 de fora | 200 no 443; 8000 recusada externamente; login com CSRF OK | ⏳ ver seção T-HTTPS | `evidencias/T-SUDO-HTTPS.txt` |
+| T-SUDO | Permissões do sudoers | `chmod 440` em `hostnamectl`, `journalctl_logs` e `tail_logs`; `visudo -c` | `-r--r----- root root`, sintaxe OK | ✔ Aprovado (04/12) | `evidencias/T-SUDO-HTTPS.txt` |
+| T-HTTPS | Painel por HTTPS | do Windows: GET `https://192.168.56.10/login/`, porta 8000, POST com e sem token CSRF | 200 em TLS 1.3; 8000 recusada; cookie `Secure`; login com CSRF processado; sem token = 403; IP real no AuditLog | ✔ Aprovado (04/12) | AuditLog 65 (IP 192.168.56.1); `evidencias/T-SUDO-HTTPS.txt` |
+| T-EXT-01 | Samba: permissões e cota no cliente Windows real | rw grava/lê com SHA-256; ro lê mas não grava nem apaga; ro fora de `valid users`; senha errada; gravar 40 MB em cota de 32 MB | 10 casos conforme o esperado | ✔ Aprovado 10/10 (04/12) | AuditLog 67–70; `evidencias/T-EXT-01-samba-acesso.txt` |
+| T-EXT-02 | Samba: falha controlada, correção e reteste | encher a cota → ampliar pelo console → regravar; tentar reduzir; parar `smbd` pelo painel → religar | falha observada, correção pelo console, reteste ok | ✔ Aprovado (04/12) | AuditLog 71–74; `evidencias/T-EXT-02-samba-falha-correcao.txt` |
+| T-SMB-SEG | Injeção no `smb.conf` pelo painel | quebra de linha em usuários, usuário inexistente, `write list` fora de `valid users`, cota absurda, nome `../etc` | NEGADO, `smb.conf` intacto | ✔ Aprovado (04/12) | AuditLog 60–64 |
 
 ## Testes automatizados
 
@@ -30,8 +33,11 @@ Evidências textuais sanitizadas (sem senhas, tokens ou chaves) ficam em `eviden
 
 * `DnsSerialTests` (5): incremento na mesma hora, virada de dia, sequência, maior serial entre as zonas e zona inexistente.
 * `ClientIpTests` (3): IP real atrás do proxy, valor forjado no `X-Forwarded-For` ignorado e acesso direto.
+* `SambaValidacaoTests` (5): descrição e usuários com quebra de linha, acentos preservados, normalização da lista e usuário inexistente.
 
-Resultado em 04/12: `Ran 8 tests ... OK`.
+Resultado em 04/12: `Ran 13 tests ... OK`.
+
+Scripts de teste reproduzíveis (sem senhas no repositório): `tests/samba-acesso.ps1` (T-EXT-01), `tests/samba-falha.ps1` (T-EXT-02) e `tests/samba-bench.ps1` (experimento).
 
 ## Defeitos encontrados e corrigidos
 
@@ -41,7 +47,10 @@ Resultado em 04/12: `Ran 8 tests ... OK`.
 | Falha ao publicar a zona deixava o banco diferente do BIND | revisão de código | Gravação e publicação na mesma transação, desfeita em caso de erro |
 | IP da auditoria vinha do 1º valor do `X-Forwarded-For` (o cliente pode forjar) | revisão de código | Só confia no cabeçalho vindo do proxy local e usa o último valor |
 | Arquivos do sudoers com 0644 | `ls -l /etc/sudoers.d` | 0440 root:root (T-SUDO) |
+| Descrição e usuários do Samba iam sem validação para o `smb.conf` (injeção de `root preexec`) | revisão de código | `clean_samba_comment` e `parse_samba_users`, mais checagem também na geração (T-SMB-SEG) |
+| Samba sem cotas, item exigido pela opção 9 | enunciado, seção 8.4 | Cota rígida por imagem ext4 em loop (`n2-samba-cota`) |
+| Migração `0001_initial.py` ausente do repositório | `git ls-files` | copiada do servidor; nova `0002` |
 
 ## Experimento Samba (desempenho sob carga)
 
-Ainda não executado com medições registradas. Ver `docs/06-limitacoes.md`.
+Executado em 04/12: SMB × SFTP/SCP, 1/2/4 clientes simultâneos, arquivos de 1/10/100 MB, 3 repetições (108 medições, 252 transferências, 0 falhas). O SMB foi de 2,3× a 11,8× mais rápido e gastou ~4× menos CPU por MB; teto do ambiente ~43 MB/s na escrita e ~23 MB/s na leitura. Hipótese, método, resultados e limites em [`docs/08-servico-exclusivo-samba.md`](08-servico-exclusivo-samba.md#experimento-e-smb-leitura-e-escrita-concorrente); dados brutos em `evidencias/samba-experimento/`.

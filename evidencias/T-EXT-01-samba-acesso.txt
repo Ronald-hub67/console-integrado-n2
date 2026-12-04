@@ -1,0 +1,55 @@
+﻿T-EXT-01 - Servico exclusivo Samba (opcao 9): permissoes, cota e acesso pelo cliente Windows real
+Coletado em 2026-12-04 15:19 | cliente: Windows 11 (192.168.56.1) -> servidor \\192.168.56.10 (host-only)
+Compartilhamentos criados pelo console (AuditLog 67-70); senhas geradas aleatoriamente, fora do Git, apagadas ao final.
+
+== Configuracao publicada pelo console (/etc/samba/smb.conf, trecho)
+[cota-teste]
+   comment = T-EXT-01 cota e permissoes
+   path = /srv/samba/cota-teste
+   browseable = yes
+   read only = yes
+   valid users = n2smb_rw n2smb_ro
+   write list = n2smb_rw
+   force user = ronald
+   force group = ronald
+   create mask = 0664
+   directory mask = 0775
+
+[experimento]
+   comment = Experimento de desempenho
+   path = /srv/samba/experimento
+   browseable = yes
+   read only = no
+   valid users = n2smb_rw
+   force user = ronald
+   force group = ronald
+   create mask = 0664
+   directory mask = 0775
+
+Loaded services file OK.
+
+== Execucao de tests\samba-acesso.ps1
+
+caso descricao                                             esperado                       obtido                                                                                         resultado
+---- ---------                                             --------                       ------                                                                                         ---------
+A1   n2smb_rw conecta em cota-teste                        conecta                        conectou                                                                                       APROVADO 
+A2   n2smb_rw grava 5 MB                                   sucesso                        sucesso                                                                                        APROVADO 
+A3   integridade SHA-256 local x servidor                  iguais                         iguais (FD73500DA5C769A3...)                                                                   APROVADO 
+Q1   n2smb_rw grava 40 MB numa cota de 32 MB               recusado por falta de espaco   Espaço insuficiente no disco.                                                                  APROVADO 
+R1   n2smb_ro conecta em cota-teste                        conecta                        conectou                                                                                       APROVADO 
+R2   n2smb_ro le arquivo                                   sucesso                        sucesso                                                                                        APROVADO 
+R3   n2smb_ro tenta gravar (fora da write list)            acesso negado                  O acesso ao caminho '\\192.168.56.10\cota-teste\ro-tentativa.bin' foi negado.                  APROVADO 
+R4   n2smb_ro tenta apagar arquivo                         acesso negado, arquivo mantido O acesso ao caminho '\\192.168.56.10\cota-teste\rw-5MB.bin' foi negado. (arquivo existe: True) APROVADO 
+N1   n2smb_ro conecta em experimento (fora de valid users) acesso negado                  Erro de sistema 5. Acesso negado.                                                              APROVADO 
+N2   n2smb_rw com senha errada                             logon negado                   Erro de sistema 1326. Nome de usu�rio ou senha incorretos.                                     APROVADO 
+
+
+
+== Lado do servidor apos o teste
+cota (helper):
+total_mb=26 usado_mb=6 livre_mb=20
+/srv/samba/cota-teste /dev/loop0 ext4 rw,noatime
+total 5120
+-rw-rw-r-- 1 ronald ronald 5242880 Dec  4 15:19 rw-5MB.bin
+
+(o log padrao do Samba, nivel 0, nao registra negacoes por usuario; elas aparecem acima no lado do cliente)

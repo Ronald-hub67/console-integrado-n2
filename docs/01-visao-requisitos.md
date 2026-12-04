@@ -19,7 +19,7 @@ Ninguém precisa entrar no servidor por SSH para tarefas do dia a dia: toda alte
 | RF-05 | DHCP: escopo dinâmico na rede interna, concessões ativas e CRUD de reservas por MAC sem conflito |
 | RF-06 | VDI: provisionar, consultar, parar e excluir instâncias clonadas de `BASE-LINUX-v1` |
 | RF-07 | VDI: cotas por usuário, limite total e verificação de RAM do host antes de clonar |
-| RF-08 | Serviço exclusivo (Opção 9): compartilhamentos Samba e usuários SMB |
+| RF-08 | Serviço exclusivo (Opção 9): compartilhamentos SMB com permissões (`valid users`, `write list`) e **cotas rígidas**; provar acesso permitido/negado e medir leitura/escrita concorrente |
 | RF-09 | Auditoria persistente de sucesso, erro e tentativa negada (usuário, perfil, IP, módulo, alvo) |
 | RF-10 | Arquivos (FTP), e-mail local e logs (`journalctl`), herdados da Parte 1 |
 
@@ -44,7 +44,7 @@ Ninguém precisa entrar no servidor por SSH para tarefas do dia a dia: toda alte
 | RF-05 | `services.apply_kea_configuration`, conflito no `views.dhcp_view` | T-DHCP-01, T-DHCP-02 | AuditLog 15, 23, 24, 32, 33, 41, 42 |
 | RF-06 | `host-agent/agent.py`, `views.vdi_view` | T-VDI-01, T-VDI-04 | AuditLog 31, 57; `evidencias/T-VDI-04-estado-pos-exclusao.txt` |
 | RF-07 | `views.vdi_view` (cota, limite, RAM, idempotência) | T-VDI-02 | AuditLog 38–40, 43–47, 52–54 |
-| RF-08 | `services.apply_samba_configuration` | T-SMB-01 | AuditLog 16, 25, 30 |
+| RF-08 | `services.apply_samba_configuration`, `apply_samba_quota`, `infra/scripts/n2-samba-cota` | T-SMB-01, T-EXT-01, T-EXT-02, T-SMB-SEG, E-SMB | AuditLog 16, 25, 30, 60–64, 67–74; `evidencias/T-EXT-0*`, `evidencias/samba-experimento/` |
 | RNF-01 | `/etc/sudoers.d/console_n2`, `subprocess.run([...])` | T-SUDO | `visudo -c` (doc 05) |
 | RNF-03 | `.gitignore`, `settings.py` (sem chave fixa com `DEBUG=False`) | revisão | `git grep` sem segredos |
 | RNF-04 | `infra/apache/console-n2-ssl.conf`, drop-in systemd | T-HTTPS | doc 05 |

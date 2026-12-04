@@ -429,7 +429,7 @@ def samba_view(request):
                 if not ok:
                     transaction.set_rollback(True)
             detalhe = (f"usuarios={','.join(valid_users)} escrita={','.join(write_list) or ('todos' if not read_only else 'ninguem')} "
-                       f"cota={quota_mb or 'sem'}MB | {msg}")
+                       f"cota={f'{quota_mb}MB' if quota_mb else 'sem cota'} | {msg}")
             log_audit(request, "SAMBA", "UPSERT_SHARE", target=alvo, status="SUCESSO" if ok else "ERRO", details=detalhe)
             if ok:
                 messages.success(request, f"Compartilhamento [{name}] publicado! {msg}")

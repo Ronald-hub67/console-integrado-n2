@@ -9,7 +9,7 @@ Sistema web centralizado desenvolvido para administração, monitoramento e audi
 * **Incremento 1 — DNS Interno (`BIND 9`):** Gerenciamento de zona direta (`empresa.test`) e reversa (`PTR`), validação prévia (`named-checkconf`/`named-checkzone`), backup e restauração.
 * **Incremento 2 — DHCP (`Kea DHCPv4`):** Escopo dinâmico isolado na rede interna, listagem de concessões ativas e CRUD de reservas por endereço MAC.
 * **Incremento 3 — Laboratório Virtual sob Demanda (VDI):** Provisionamento automatizado de VMs no VirtualBox via agente HTTP autenticado no host físico, controle de cotas/capacidade e acesso remoto.
-* **Incremento 4 — Serviço Exclusivo (Opção 9 — Samba/SMB):** Gestão de compartilhamentos corporativos, permissões por usuário, cotas e análise de desempenho sob carga concorrente.
+* **Incremento 4 — Serviço Exclusivo (Opção 9 — Samba/SMB):** Gestão de compartilhamentos corporativos pelo console, permissões por usuário (`valid users`/`write list`), **cotas rígidas por compartilhamento**, acesso permitido/negado comprovado no cliente Windows e experimento de leitura/escrita concorrente comparado com SFTP ([doc 08](docs/08-servico-exclusivo-samba.md)).
 
 ## Documentação e Decisões Arquiteturais
 
@@ -20,6 +20,7 @@ Sistema web centralizado desenvolvido para administração, monitoramento e audi
 * [05. Plano de Testes, Experimento Samba e Evidências](docs/05-testes-evidencias.md)
 * [06. Limitações Conhecidas](docs/06-limitacoes.md)
 * [07. Roteiro da Apresentação (10 min)](docs/07-roteiro-apresentacao.md)
+* [08. Serviço Exclusivo — Samba/SMB (Opção 9): registro, testes e experimento](docs/08-servico-exclusivo-samba.md)
 * [ADRs (Decisões Arquiteturais)](docs/adr/)
 * Evidências sanitizadas: [`evidencias/`](evidencias/)
 * Infraestrutura versionada (sem segredos): [`infra/`](infra/) — vhost HTTPS, drop-in systemd e script de ajustes root

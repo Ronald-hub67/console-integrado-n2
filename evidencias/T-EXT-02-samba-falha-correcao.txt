@@ -1,0 +1,45 @@
+T-EXT-02 - Falha controlada, diagnostico, correcao e reteste (Samba, opcao 9)
+Coletado em 2026-12-04 15:19 | cliente Windows 192.168.56.1 -> \192.168.56.10\cota-teste (usuario n2smb_rw)
+
+### Cenario 1: cota estourada
+1) Estado inicial
+  helper: total_mb=26 usado_mb=6 livre_mb=20
+2) Cliente grava dois lotes de 12 MB (falha esperada no 2o)
+  gravar lote-1.bin (12 MB): SUCESSO (SHA-256 confere: True)
+  gravar lote-2.bin (12 MB): FALHOU -> Espa�o insuficiente no disco.
+3) Diagnostico: uso da cota no servidor (o painel /samba mostra o mesmo percentual)
+  helper: total_mb=26 usado_mb=18 livre_mb=8
+4) Correcao pelo console: Administrador amplia a cota de 32 para 64 MB
+
+  AuditLog 71 admin_n2 SAMBA UPSERT_SHARE \\192.168.100.10\cota-teste SUCESSO | usuarios=n2smb_rw,n2smb_ro escrita=n2smb_rw cota=64MB | Configuracao Samba validada com testparm e aplicada com sucesso.
+  helper: total_mb=55 usado_mb=18 livre_mb=38
+5) Reteste no cliente
+  gravar lote-2.bin (12 MB): SUCESSO (SHA-256 confere: True)
+  helper: total_mb=55 usado_mb=30 livre_mb=26
+6) Tentativa de REDUZIR a cota pelo console (protecao: recusada sem tocar nos dados)
+
+  AuditLog 72 admin_n2 SAMBA UPSERT_SHARE \\192.168.100.10\cota-teste NEGADO | Reduzir ou remover a cota (64 MB) não é suportado com dados no lugar.
+
+### Cenario 2: servico smbd parado pelo painel
+1) Parar o smbd pelo console (/servicos)
+
+  AuditLog 73 admin_n2 SERVICOS SERVICE_STOP smbd SUCESSO | Acao 'stop' executada com sucesso em smbd.
+2) Cliente tenta acessar (falha esperada)
+  conexao: FALHOU (net use saiu com 2)
+3) Diagnostico: estado do servico
+  inactive
+    sockets 445 abertos: 0
+4) Correcao: iniciar o smbd pelo console
+
+  AuditLog 74 admin_n2 SERVICOS SERVICE_START smbd SUCESSO | Acao 'start' executada com sucesso em smbd.
+5) Reteste no cliente
+  conexao: FALHOU (net use saiu com 2)
+   Diagnostico do 1o reteste: no servidor, smbd "active" e 445 aberta em 127.0.0.1, 192.168.56.10 e
+   192.168.100.10; "smbclient -L 127.0.0.1" lista cota-teste. No Windows, "net use" devolveu
+   "Erro de sistema 67" (nome de rede nao encontrado): cache negativo do cliente SMB do Windows
+   logo apos a queda do servidor (Test-NetConnection 192.168.56.10:445 = True).
+6) Reteste ~40 s depois (15:21:32)
+  listar \192.168.56.10\cota-teste: SUCESSO (3 arquivos)
+
+Limite observado: apos reiniciar o smbd, o cliente Windows pode levar dezenas de segundos para
+reconectar (cache do redirector). Na apresentacao, aguardar ~30 s ou repetir o acesso.
